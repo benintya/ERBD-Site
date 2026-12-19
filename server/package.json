@@ -1,0 +1,20 @@
+{
+  "name": "server",
+  "version": "1.9.2",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/index.js",
+    "start": "NODE_ENV=production node src/index.js"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.0",
+    "@vercel/functions": "^4.0.5",
+    "docxtemplater": "^3.71.1",
+    "express": "^4.21.2",
+    "image-size": "^2.0.2",
+    "multer": "^2.0.2",
+    "pg": "^8.23.1",
+    "pizzip": "^3.2.0"
+  }
+}

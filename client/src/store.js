@@ -1,0 +1,87 @@
+import { computed, reactive, ref, watch } from 'vue';
+import { api, identity, hooks } from './api.js';
+import { profileMissing } from '@shared/logic.js';
+
+/** A ref persisted in this browser's localStorage. */
+export function useLocal(key, initial) {
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem(`erbd.${key}`)); } catch { saved = null; }
+  const r = ref(saved && typeof saved === 'object' && !Array.isArray(saved)
+    ? { ...structuredClone(initial), ...saved } : (saved ?? structuredClone(initial)));
+  watch(r, (v) => { try { localStorage.setItem(`erbd.${key}`, JSON.stringify(v)); } catch { /* private mode */ } }, { deep: true });
+  return r;
+}
+
+/* ---------- personal (this browser) ---------- */
+export const user = useLocal('user', { name: '', fullName: '', contact: '', line: '', whatsapp: '', dept: 'ER', func: '' }); // name = nickname
+// v1.9.1: "Contact (LINE/WhatsApp)" became two fields; an old number goes to WhatsApp, anything else to LINE.
+if (user.value.contact && !user.value.line && !user.value.whatsapp) {
+  const c = user.value.contact.trim();
+  if (/^[+\d][\d\s-]{6,}$/.test(c)) user.value.whatsapp = c; else user.value.line = c;
+}
+user.value.contact = '';
+/** What the server gets about the person: no LINE / WhatsApp (they only go into FGL's form, copied by hand). */
+export const userForServer = () => ({ name: user.value.name, fullName: user.value.fullName, dept: user.value.dept, func: user.value.func });
+watch(user, (u) => { identity.nickname = u.name.trim(); identity.fullName = u.fullName.trim(); }, { immediate: true, deep: true });
+
+/** Functional, LINE and WhatsApp are needed before making documents (for FGL's number request). */
+export const profileGate = reactive({
+  missing: computed(() => profileMissing(user.value)),
+  open: false, // the "Your details" window
+  skipped: (() => { try { return sessionStorage.getItem('erbd.profileLater') === '1'; } catch { return false; } })(),
+});
+export function profileBlocks() {
+  if (!profileGate.missing.length) return '';
+  profileGate.open = true;
+  return `Before making documents, fill in your ${profileGate.missing.join(', ')} (for FGL’s number request).`;
+}
+
+/** Show the live document preview beside the LoA / MoM forms (wide screens). */
+export const previewOn = useLocal('preview', true);
+
+/* ---------- theme: 'system' | 'light' | 'dark' ---------- */
+export const themePref = useLocal('theme', 'system');
+const media = window.matchMedia('(prefers-color-scheme: dark)');
+const systemDark = ref(media.matches);
+media.addEventListener?.('change', (e) => { systemDark.value = e.matches; });
+export const isDark = computed(() => themePref.value === 'dark' || (themePref.value === 'system' && systemDark.value));
+watch(isDark, (d) => { document.documentElement.dataset.theme = d ? 'dark' : 'light'; }, { immediate: true });
+export function toggleTheme() { themePref.value = isDark.value ? 'light' : 'dark'; }
+
+/* ---------- access: site password + developer key (session cookie, checked by the server) ---------- */
+export const auth = reactive({ checked: false, role: null, devMode: false, devModeLocked: false, developerUntil: null });
+const setAuth = (a) => Object.assign(auth, { checked: true, role: a?.role || null, devMode: !!a?.devMode,
+  devModeLocked: !!a?.devModeLocked, developerUntil: a?.developerUntil || null });
+hooks.onSignedOut = () => setAuth(null);
+hooks.onRoleChanged = () => checkAuth().then(loadConfig).catch(() => {});
+// Developer access lasts 3 hours: drop back to visitor when it ends, without waiting for a refused request.
+let devTimer;
+watch(() => auth.developerUntil, (until) => {
+  clearTimeout(devTimer);
+  if (until) devTimer = setTimeout(() => hooks.onRoleChanged(), Math.max(0, new Date(until) - Date.now()) + 1000);
+});
+
+export async function checkAuth() {
+  try { setAuth(await api('/auth/me')); } catch (e) { if (e.status === 401) setAuth(null); else { auth.checked = true; throw e; } }
+}
+export async function login(password) { setAuth(await api('/auth/login', { body: { password } })); await loadShared(); }
+export async function logout() { await api('/auth/logout', { method: 'POST' }); setAuth(null); }
+export async function enterDeveloper(key) { setAuth(await api('/auth/developer', { body: { key } })); await loadShared(); }
+export async function exitDeveloper() { setAuth(await api('/auth/developer/exit', { method: 'POST' })); await loadShared(); }
+export async function setDevMode(on) { setAuth(await api('/auth/devmode', { method: 'PUT', body: { on } })); await loadConfig(); }
+export const isDeveloper = computed(() => auth.role === 'developer');
+
+/* ---------- shared (server) ---------- */
+export const config = reactive({ loaded: false, signers: { ER: {}, BD: {} }, links: {}, storage: {} });
+export const partners = ref([]);
+/** Links to FGL's forms/trackers, or null while this developer session is in development mode. */
+export const links = computed(() => (auth.devMode ? null : config.links));
+
+export async function loadConfig() { Object.assign(config, await api('/config'), { loaded: true }); }
+export async function loadPartners() { partners.value = await api('/partners'); }
+export async function loadShared() { await Promise.all([loadConfig(), loadPartners()]); }
+/** Bumped whenever the session changes, so views showing shared data reload. */
+export const sessionTick = ref(0);
+watch(() => [auth.role, auth.devMode], () => { sessionTick.value++; });
+
+export const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);

@@ -1,0 +1,7 @@
+/* Mont (Fontfabric) is a commercial font, so it isn't bundled.
+   Put your licensed files in client/public/fonts/ with these names and they're used automatically:
+     Mont-SemiBold.woff2  Mont-Bold.woff2  Mont-Heavy.woff2
+   Until then headings fall back to Montserrat. */
+@font-face { font-family: 'Mont'; src: url('/fonts/Mont-SemiBold.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: 'Mont'; src: url('/fonts/Mont-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'Mont'; src: url('/fonts/Mont-Heavy.woff2') format('woff2'); font-weight: 800; font-display: swap; }

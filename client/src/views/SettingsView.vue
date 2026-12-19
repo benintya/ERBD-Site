@@ -1,0 +1,184 @@
+<script setup>
+import { ref, watch } from 'vue';
+import { DEPARTMENTS } from '@shared/logic.js';
+import PackagesEditor from '../components/PackagesEditor.vue';
+import ProfileFields from '../components/ProfileFields.vue';
+import { occasionsOn } from '../occasions/state.js';
+import FunctionalsEditor from '../components/FunctionalsEditor.vue';
+import FeedbackCard from '../components/FeedbackCard.vue';
+import ThemeEditor from '../components/ThemeEditor.vue';
+import SheetSyncCard from '../components/SheetSyncCard.vue';
+import { api } from '../api.js';
+import { stage as queue, unstage, isPending, diffCount, cancelTick } from '../devChanges.js';
+import { user, config, themePref, auth, isDeveloper, enterDeveloper, exitDeveloper, setDevMode, logout, sessionTick } from '../store.js';
+
+const props = defineProps({ active: Boolean });
+// Developers edit shared settings in place; the edits wait in the floating panel (bottom right) until applied.
+const shared = ref(null);
+const appliedShared = () => JSON.parse(JSON.stringify({ signers: config.signers, links: config.links }));
+const resetShared = () => { if (config.loaded) shared.value = appliedShared(); };
+watch(() => [config.loaded, config.signers, config.links], resetShared, { immediate: true });
+watch(cancelTick, resetShared);
+watch(shared, (v) => {
+  if (!v || !config.loaded) return;
+  const n = diffCount(appliedShared(), v);
+  if (n) queue({ key: 'config', kind: 'config', label: 'Signatories and FGL links', count: n, payload: JSON.parse(JSON.stringify(v)) });
+  else unstage('config');
+}, { deep: true });
+
+/* developer access */
+const devKey = ref('');
+const devErr = ref('');
+const devBusy = ref(false);
+async function enter() {
+  devErr.value = ''; devBusy.value = true;
+  try { await enterDeveloper(devKey.value); devKey.value = ''; loadAudit(); }
+  catch (e) { devErr.value = e.message; }
+  finally { devBusy.value = false; }
+}
+async function leave() {
+  const { pending, totalChanges, cancelAll } = await import('../devChanges.js');
+  if (pending.value.length && !confirm(`${totalChanges.value} changes aren't applied yet. Discard them and leave developer mode?`)) return;
+  cancelAll(); await exitDeveloper();
+}
+const until = (s) => (s ? new Date(s).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '');
+
+/* passwords (developers) */
+const pw = ref({ visitor: '', visitor2: '', developer: '', developer2: '' });
+const pwMsg = ref({ visitor: null, developer: null });
+function changePassword(target) {
+  const a = pw.value[target]; const b = pw.value[`${target}2`];
+  if (a !== b) { pwMsg.value[target] = { ok: false, text: 'The two entries don’t match.' }; return; }
+  if (a.length < 12) { pwMsg.value[target] = { ok: false, text: 'Use at least 12 characters.' }; return; }
+  queue({ key: `pw:${target}`, kind: 'password', label: target === 'visitor' ? 'Change the site password' : 'Change the developer key', count: 1, payload: { target, password: a } });
+  pw.value[target] = ''; pw.value[`${target}2`] = '';
+  pwMsg.value[target] = { ok: true, text: target === 'visitor'
+    ? 'Waiting to apply. Once applied, everyone else has to enter the new password; you stay signed in.'
+    : 'Waiting to apply. Once applied, other developer sessions end.' };
+}
+watch(cancelTick, () => { pwMsg.value = { visitor: null, developer: null }; });
+
+/* activity log (developers) */
+const audit = ref([]);
+async function loadAudit() { if (isDeveloper.value) { try { audit.value = await api('/audit?limit=100'); } catch { audit.value = []; } } }
+watch(() => props.active && isDeveloper.value, (on) => on && loadAudit(), { immediate: true });
+watch(sessionTick, loadAudit);
+const fmt = (s) => new Date(s).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+</script>
+
+<template>
+  <div>
+    <div class="card">
+      <h2>You</h2>
+      <p class="sub">Your nickname is used in the greeting and recorded as PIC and editor. Saved in this browser only.</p>
+      <div class="grid">
+        <div><label>Nickname</label><input v-model="user.name" id="userName" maxlength="40"></div>
+        <div><label>Full name <span class="opt">(for FGL’s number request)</span></label><input v-model="user.fullName" placeholder="Benintya Farrel Armaya"></div>
+        <div><label>Appearance</label>
+          <div class="seg">
+            <button type="button" :class="{ on: themePref === 'system' }" @click="themePref = 'system'">System</button>
+            <button type="button" :class="{ on: themePref === 'light' }" @click="themePref = 'light'">Light</button>
+            <button type="button" :class="{ on: themePref === 'dark' }" @click="themePref = 'dark'">Dark</button>
+          </div></div>
+        <div><label>Occasion themes</label>
+          <label class="switch"><input v-model="occasionsOn" type="checkbox" id="occasionSwitch"><span class="track" />
+            {{ occasionsOn ? 'On: Christmas, Eid… colour the top bar' : 'Off: plain top bar' }}</label></div>
+      </div>
+      <h3 class="list-title" style="margin-top:20px">For FGL’s letter number request</h3>
+      <p class="sub">Needed before you can make documents.</p>
+      <ProfileFields :check="true" idp="set" />
+      <div class="actions" style="margin-top:14px"><button class="btn ghost small" id="logout" @click="logout">Sign out of ERBD Site</button></div>
+    </div>
+
+    <div class="card" id="developerCard">
+      <h2>Developer access</h2>
+      <template v-if="!isDeveloper">
+        <p class="sub">For the people maintaining ERBD Site. The developer key unlocks development mode, shared settings, password changes and the activity log for your session only.</p>
+        <form class="grid" style="grid-template-columns: 1fr auto; align-items:end" @submit.prevent="enter">
+          <div><label>Developer key</label><input v-model="devKey" type="password" autocomplete="off" id="devKey"></div>
+          <button class="btn" type="submit" :disabled="!devKey || devBusy" id="devEnter">Enter developer mode</button>
+        </form>
+        <div v-if="devErr" class="msg err" id="devError">{{ devErr }}</div>
+      </template>
+      <template v-else>
+        <p class="sub">You’re a developer in this browser until {{ until(auth.developerUntil) }} (3 hours). Other visitors are not affected by anything below.</p>
+        <h3 class="list-title">Development mode</h3>
+        <p class="sub">While it’s on, FGL’s form and tracker links are hidden for you, nothing is sent anywhere, your documents are marked “dev” (hidden from visitors’ History) and LoAs don’t update the partner database.</p>
+        <label class="switch">
+          <input type="checkbox" id="devSwitch" :checked="auth.devMode" :disabled="auth.devModeLocked" @change="setDevMode($event.target.checked)">
+          <span class="track" /> {{ auth.devMode ? 'On: integrations off' : 'Off: integrations live' }}
+        </label>
+        <div v-if="auth.devModeLocked" class="hint">Locked by the server’s DEV_MODE setting.</div>
+        <div class="actions" style="margin-top:14px"><button class="btn ghost small" id="devExit" @click="leave">Leave developer mode</button></div>
+      </template>
+    </div>
+
+    <template v-if="isDeveloper && shared">
+      <div class="card">
+        <h2>Passwords</h2>
+        <p class="sub">At least 12 characters. Changing the site password signs everyone else out. Five wrong tries lock that device’s network for 15 minutes.</p>
+        <div class="grid">
+          <div><label>New site password</label><input v-model="pw.visitor" type="password" autocomplete="new-password" id="newVisitorPw"></div>
+          <div><label>Type it again</label><input v-model="pw.visitor2" type="password" autocomplete="new-password" id="newVisitorPw2"></div>
+        </div>
+        <div class="actions" style="margin-top:10px"><button class="btn small" id="saveVisitorPw" :disabled="!pw.visitor" @click="changePassword('visitor')">Change site password</button>
+          <button v-if="isPending('pw:visitor')" class="btn ghost small" @click="unstage('pw:visitor'); pwMsg.visitor = null">Undo</button></div>
+        <div v-if="pwMsg.visitor" class="msg" :class="pwMsg.visitor.ok ? 'ok' : 'err'" id="visitorPwMsg">{{ pwMsg.visitor.text }}</div>
+        <div class="grid" style="margin-top:16px">
+          <div><label>New developer key</label><input v-model="pw.developer" type="password" autocomplete="new-password"></div>
+          <div><label>Type it again</label><input v-model="pw.developer2" type="password" autocomplete="new-password"></div>
+        </div>
+        <div class="actions" style="margin-top:10px"><button class="btn small" :disabled="!pw.developer" @click="changePassword('developer')">Change developer key</button>
+          <button v-if="isPending('pw:developer')" class="btn ghost small" @click="unstage('pw:developer'); pwMsg.developer = null">Undo</button></div>
+        <div v-if="pwMsg.developer" class="msg" :class="pwMsg.developer.ok ? 'ok' : 'err'">{{ pwMsg.developer.text }}</div>
+      </div>
+
+      <PackagesEditor />
+      <FunctionalsEditor />
+      <ThemeEditor />
+      <SheetSyncCard />
+      <FeedbackCard />
+
+      <div class="card">
+        <h2>LoA signatories (First Party)</h2>
+        <p class="sub">Shared with everyone. Printed in the opening, the coordinator article and the signature block.</p>
+        <div class="grid">
+          <div><label>Head of ER: name</label><input v-model="shared.signers.ER.name"></div>
+          <div><label>Head of BD: name</label><input v-model="shared.signers.BD.name"></div>
+          <div><label>ER phone</label><input v-model="shared.signers.ER.phone"></div>
+          <div><label>BD phone</label><input v-model="shared.signers.BD.phone"></div>
+          <div><label>ER email</label><input v-model="shared.signers.ER.email"></div>
+          <div><label>BD email</label><input v-model="shared.signers.BD.email"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>FGL forms & trackers</h2>
+        <p class="sub">Shown to everyone, except developers in development mode.</p>
+        <div class="grid">
+          <div class="full"><label>Letter Number Request form</label><input v-model="shared.links.numberForm"></div>
+          <div class="full"><label>Letter Tracker</label><input v-model="shared.links.letterTracker"></div>
+          <div class="full"><label>MoM QC submission form</label><input v-model="shared.links.momForm"></div>
+          <div class="full"><label>MoM Tracker</label><input v-model="shared.links.momTracker"></div>
+          <div class="full"><label>Sign.com documents page (LoA step 4)</label><input v-model="shared.links.signCom" id="signComLink" placeholder="https://…"></div>
+        </div>
+        <div v-if="isPending('config')" class="pending-note" id="sharedPending">Signatory and link edits are waiting in the panel at the bottom right.</div>
+      </div>
+
+      <div class="card">
+        <h2>Activity log</h2>
+        <p class="sub">The last 100 changes to shared data. Names are the nicknames people entered.</p>
+        <table class="list audit" v-if="audit.length" id="auditTable">
+          <thead><tr><th>When</th><th>Who</th><th>What</th></tr></thead>
+          <tbody><tr v-for="e in audit" :key="e.id">
+            <td style="white-space:nowrap">{{ fmt(e.at) }}</td>
+            <td>{{ e.actor }} <span v-if="e.role === 'developer'" class="pill dev">dev</span></td>
+            <td>{{ e.summary || e.action }}</td>
+          </tr></tbody>
+        </table>
+        <div v-else class="hint">Nothing yet.</div>
+        <div class="hint" style="margin-top:10px">Database: {{ config.storage.kind === 'postgres' ? 'Postgres (DATABASE_URL)' : 'embedded, on this server' }}{{ config.storage.persistent ? '' : ' — temporary, set DATABASE_URL' }}</div>
+      </div>
+    </template>
+    <div v-else-if="!isDeveloper" class="hint" style="margin:0 4px 16px">Signatories, FGL links and passwords can be changed by developers only.</div>
+  </div>
+</template>
