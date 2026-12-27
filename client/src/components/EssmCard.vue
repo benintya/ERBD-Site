@@ -1,7 +1,7 @@
 <script setup>
 // Developers: filling ESSM from the Partner Database. Each partner's contract period goes in the month it starts,
 // on the first empty row of that month. Locked sheet → the queue waits for the next run.
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { api } from '../api.js';
 import { STAKEHOLDER_GROUPS } from '@shared/partners.js';
 import { stage as queue, unstage, isPending, pendingOf, appliedTick, cancelTick } from '../devChanges.js';
@@ -48,18 +48,34 @@ async function findImport() {
   } catch (e) { err.value = e.message; }
   finally { impBusy.value = false; }
 }
+// Brings the ticked partners in, a batch at a time, until they're all in (each request stops after ~18 s and says
+// what's left, so Vercel's 30-second limit never cuts it off). The list stays on screen with a progress line.
+const impProg = ref(null); // { done, total }
 async function doImport() {
-  impBusy.value = true; err.value = ''; let msg = '';
+  impBusy.value = true; err.value = ''; impDone.value = '';
+  let left = [...picked.value]; const total = left.length; let done = 0; const skipped = []; let dups = 0;
+  impProg.value = { done, total };
   try {
-    const out = await api('/essm/import', { method: 'POST', body: { rows: picked.value } });
-    const ok = out.added.filter((a) => a.id), bad = out.added.filter((a) => a.error);
-    msg = `Brought in ${ok.length} partner${ok.length === 1 ? '' : 's'}.` + (bad.length ? ` Skipped: ${bad.map((b) => `${b.name} (${b.error})`).join('; ')}` : '');
+    for (let round = 0; left.length && round < 60; round++) {
+      const out = await api('/essm/import', { method: 'POST', body: { rows: left } });
+      done += out.added.filter((a) => a.id).length; dups += out.added.filter((a) => a.dup).length;
+      skipped.push(...out.added.filter((a) => a.error));
+      const next = out.remaining || [];
+      if (next.length >= left.length) break; // no progress: stop instead of looping
+      left = next; impProg.value = { done, total };
+    }
     window.dispatchEvent(new Event('erbd:partners-changed'));
-  } catch (e) { err.value = e.message; }
-  finally { impBusy.value = false; }
-  await findImport(); impDone.value = msg;
+  } catch (e) { err.value = `${e.message} (${done} brought in before it stopped: press the button again to carry on)`; }
+  const keep = window.scrollY;
+  const msg = `Brought in ${done} partner${done === 1 ? '' : 's'}.` + (dups ? ` ${dups} were the same partner in another month, so it was added once.` : '')
+    + (skipped.length ? ` Skipped: ${skipped.map((b) => `${b.name} (${b.error})`).join('; ')}` : '');
+  await findImport(); impDone.value = msg; impProg.value = null; impBusy.value = false;
+  await nextTick(); window.scrollTo({ top: keep }); // the shorter list mustn't throw you down the page
   await load();
 }
+const newRows = computed(() => (imp.value?.rows || []).filter((r) => r.verdict !== 'maybe'));
+const maybeRows = computed(() => (imp.value?.rows || []).filter((r) => r.verdict === 'maybe'));
+const pickSome = (rows, on) => { for (const r of rows) impPick.value[r.key] = on; };
 async function relink(it) {
   busy.value = true; err.value = '';
   try { await api('/essm/relink', { method: 'POST', body: { partnerId: it.partnerId, start: it.start, row: rowNo.value[it.key] } }); }
@@ -149,14 +165,30 @@ const LABEL = { prepare: 'Prepare only', auto: 'Automatic', off: 'Off' };
         <template v-else>
           <p class="hint">{{ imp.rows.length }} only in ESSM · {{ imp.linked }} already on the site.
             <button type="button" class="linkish" @click="pickAll(true)">Select all</button> · <button type="button" class="linkish" @click="pickAll(false)">None</button></p>
-          <div class="imp-scroll">
-          <label v-for="r in imp.rows" :key="r.key" class="imp-row" :data-row="r.row" :data-key="r.key">
-            <input type="checkbox" v-model="impPick[r.key]">
-            <span><b>{{ r.name }}</b> <span class="hint">· {{ r.tab.toUpperCase() }} tab, {{ r.month }}, row {{ r.row }}<template v-if="r.fields.stakeholderGroup"> · {{ groupLabel(r.fields.stakeholderGroup) }}</template><template v-if="r.fields.essmInactive"> · Inactive</template></span>
-              <span v-if="r.verdict === 'maybe'" class="imp-maybe">Looks like “{{ r.like }}” on the site: tick only if it’s a different partner.</span></span>
-          </label>
+          <div class="imp-cards">
+          <div class="imp-card" id="impNew">
+            <div class="imp-card-head"><b>New partners</b> <span class="hint">{{ newRows.length }} · <button type="button" class="linkish" @click="pickSome(newRows, true)">Select all</button> · <button type="button" class="linkish" @click="pickSome(newRows, false)">None</button></span></div>
+            <div class="imp-scroll">
+            <label v-for="r in newRows" :key="r.key" class="imp-row" :data-row="r.row" :data-key="r.key">
+              <input type="checkbox" v-model="impPick[r.key]">
+              <span><b>{{ r.name }}</b> <span class="hint">· {{ r.tab.toUpperCase() }} tab, {{ r.month }}, row {{ r.row }}<template v-if="r.fields.stakeholderGroup"> · {{ groupLabel(r.fields.stakeholderGroup) }}</template><template v-if="r.fields.essmInactive"> · Inactive</template></span>
+                <span v-if="r.verdict === 'maybe'" class="imp-maybe">Looks like “{{ r.like }}” on the site: tick only if it’s a different partner.</span></span>
+            </label>
+              <p v-if="!newRows.length" class="hint">None.</p>
+            </div>
           </div>
-          <div class="actions"><button type="button" class="btn" id="essmImportRun" :disabled="impBusy || !picked.length" @click="doImport">Bring in {{ picked.length }} partner{{ picked.length === 1 ? '' : 's' }}</button></div>
+          <div v-if="maybeRows.length" class="imp-card maybe" id="impMaybe">
+            <div class="imp-card-head"><b>Look like a partner already on the site</b> <span class="hint">{{ maybeRows.length }} · check each one · <button type="button" class="linkish" @click="pickSome(maybeRows, true)">Select all</button> · <button type="button" class="linkish" @click="pickSome(maybeRows, false)">None</button></span></div>
+            <div class="imp-scroll">
+            <label v-for="r in maybeRows" :key="r.key" class="imp-row" :data-row="r.row" :data-key="r.key">
+              <input type="checkbox" v-model="impPick[r.key]">
+              <span><b>{{ r.name }}</b> <span class="hint">· {{ r.tab.toUpperCase() }} tab, {{ r.month }}, row {{ r.row }}<template v-if="r.fields.stakeholderGroup"> · {{ groupLabel(r.fields.stakeholderGroup) }}</template><template v-if="r.fields.essmInactive"> · Inactive</template></span>
+                <span v-if="r.verdict === 'maybe'" class="imp-maybe">Looks like “{{ r.like }}” on the site: tick only if it’s a different partner.</span></span>
+            </label>
+            </div>
+          </div>
+          </div>
+          <div class="actions"><button type="button" class="btn" id="essmImportRun" :disabled="impBusy || !picked.length" @click="doImport">{{ impProg ? `Bringing in… ${impProg.done} / ${impProg.total}` : `Bring in ${picked.length} partner${picked.length === 1 ? '' : 's'}` }}</button></div>
         </template>
         <div v-if="impDone" class="msg ok" id="essmImportDone">{{ impDone }}</div>
       </div>

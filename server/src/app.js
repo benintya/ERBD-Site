@@ -25,7 +25,7 @@ import { numberRequestLink, recentLetters, latestLetters, LETTER_SHEETS, recentM
 const LETTER_TRACKER_URL = 'https://docs.google.com/spreadsheets/d/1chTe8RoCWAJIXOsP1BfkOXFRX-ejQbJnI_OvTB2uCEE/edit?usp=sharing';
 import { addSynergyRequests, addDesignRequest } from './synergy.js';
 import { runEssm, confirmEssm, forgetEssm, relinkEssm } from './essm.js';
-import { previewImport, runImport } from './essmImport.js';
+import { previewImport, freshPreview, runImport } from './essmImport.js';
 import { saveLoaToDrive } from './driveSave.js';
 import { KINDS as TRACKERS, getMonth as trackerMonth, submit as trackerSubmit, leaderboard, prRequests, addPrRequest, compareLcs, compareTabs, compareTab } from './trackers.js';
 import { buildRelease, checkRelease } from './pressRelease.js';
@@ -961,6 +961,21 @@ app.get('/api/feedback/rated', wrap(async (req, res) => {
 app.get('/api/feedback', auth.requireDeveloper, wrap(async (req, res) => {
   res.json({ emails: await getFeedbackEmails(), items: await (await store()).listFeedback() });
 }));
+// a feedback whose e-mail didn't go out (e.g. sent before the Apps Script was set up): send it again, or remove it
+app.post('/api/feedback/:id/resend', auth.requireDeveloper, wrap(async (req, res) => {
+  const s = await store(); const f = await s.getFeedback(req.params.id);
+  if (!f) return res.status(404).json({ error: 'That feedback is gone.' });
+  const st = await sendFeedbackMail(s, { to: await getFeedbackEmails(), subject: `ERBD Site feedback${f.rating ? ` (${f.rating}/10)` : ''} (sent again)`,
+    body: `ERBD Site feedback (sent again)\nBy ${f.name}${f.functional ? ` (${f.functional})` : ''} on ${f.createdAt}.\n${f.rating ? `\nSatisfaction: ${f.rating}/10\n` : ''}\nFeedback: ${f.text || '(no words, just the rating)'}` });
+  await s.setFeedbackStatus(f.id, st);
+  res.json({ ok: st === 'sent', status: st });
+}));
+app.delete('/api/feedback/:id', auth.requireDeveloper, wrap(async (req, res) => {
+  const s = await store();
+  if (!(await s.deleteFeedback(req.params.id))) return res.status(404).json({ error: 'That feedback is gone.' });
+  await s.audit(await auth.actor(req), 'feedback.delete', 'feedback', String(req.params.id), 'Removed a feedback');
+  res.json({ ok: true });
+}));
 app.put('/api/feedback-emails', auth.requireDeveloper, wrap(async (req, res) => {
   const list = [...new Set((Array.isArray(req.body?.emails) ? req.body.emails : []).map((x) => String(x).trim().toLowerCase()).filter(Boolean))].slice(0, 20);
   if (!list.length) throw new BadRequest('Keep at least one email.');
@@ -1347,13 +1362,13 @@ app.post('/api/essm/relink', auth.requireDeveloper, wrap(async (req, res) => {
   res.json(out);
 }));
 app.get('/api/essm/import', auth.requireDeveloper, wrap(async (req, res) => {
-  res.json(await previewImport(await store()));
+  res.json(await freshPreview(await store()));
 }));
 app.post('/api/essm/import', auth.requireDeveloper, wrap(async (req, res) => {
   const rows = Array.isArray(req.body?.rows) ? req.body.rows : [];
   if (!rows.length) throw new BadRequest('Pick the rows to bring in.');
   const s = await store();
-  const out = await runImport(s, rows, await auth.actor(req), { year: (await getWall()).year });
+  const out = await runImport(s, rows, await auth.actor(req), { year: (await getWall()).year, budgetMs: Number(process.env.IMPORT_BUDGET_MS) || 18000 });
   if (!out.ok) throw new BadRequest(out.error);
   const n = out.added.filter((a) => a.id).length;
   if (n) await s.audit(await auth.actor(req), 'essm.import', 'setting', 'essm', `Brought ${n} partner(s) in from ESSM`);

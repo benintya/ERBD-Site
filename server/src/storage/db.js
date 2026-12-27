@@ -551,6 +551,11 @@ export function createStore(db, { kind = 'postgres', persistent = true } = {}) {
       return Number((await q("SELECT count(*)::int AS n FROM feedback WHERE ip_hash = $1 AND created_at > now() - interval '1 hour'", [ipHash]))[0].n);
     },
     async setFeedbackStatus(id, status) { await q('UPDATE feedback SET email_status = $2 WHERE id = $1', [id, String(status).slice(0, 300)]); },
+    async getFeedback(id) {
+      const r = (await q('SELECT id, text, rating, by_name, functional, email_status, created_at FROM feedback WHERE id = $1', [id]))[0];
+      return r ? { id: r.id, text: r.text, rating: r.rating ?? null, name: r.by_name, functional: r.functional, emailStatus: r.email_status, createdAt: iso(r.created_at) } : null;
+    },
+    async deleteFeedback(id) { return (await q('DELETE FROM feedback WHERE id = $1 RETURNING id', [id])).length > 0; },
     async listFeedback(limit = 200) {
       const rows = await q('SELECT id, text, rating, by_name, functional, email_status, created_at FROM feedback ORDER BY created_at DESC LIMIT $1', [limit]);
       return rows.map((r) => ({ id: r.id, text: r.text, rating: r.rating ?? null, name: r.by_name, functional: r.functional, emailStatus: r.email_status, createdAt: iso(r.created_at) }));

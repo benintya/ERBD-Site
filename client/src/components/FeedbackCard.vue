@@ -20,6 +20,13 @@ watch(text, (t) => {
   if (next.join() !== data.value.emails.join() && next.length) queue({ key: 'feedbackEmails', kind: 'feedbackEmails', label: 'Feedback email addresses', count: 1, payload: { emails: next } });
   else unstage('feedbackEmails');
 });
+const busyId = ref(null);
+async function resend(it) { busyId.value = it.id; err.value = ''; try { const r = await api(`/feedback/${it.id}/resend`, { method: 'POST', body: {} }); it.emailStatus = r.status; } catch (e) { err.value = e.message; } finally { busyId.value = null; } }
+async function remove(it) {
+  if (!window.confirm('Remove this feedback for good?')) return;
+  busyId.value = it.id; err.value = '';
+  try { await api(`/feedback/${it.id}`, { method: 'DELETE' }); data.value.items = data.value.items.filter((x) => x.id !== it.id); } catch (e) { err.value = e.message; } finally { busyId.value = null; }
+}
 const when = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 </script>
 
@@ -41,6 +48,10 @@ const when = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', mo
         <p v-if="it.rating" class="fb-rating">{{ '★'.repeat(it.rating) }}<span class="fb-rating-off">{{ '★'.repeat(10 - it.rating) }}</span> <b>{{ it.rating }}/10</b></p>
         <p v-if="it.text" class="fb-text">{{ it.text }}</p>
         <p v-if="it.emailStatus.startsWith('not sent')" class="hint">{{ it.emailStatus }}</p>
+        <div class="fb-actions">
+          <button v-if="it.emailStatus !== 'sent'" type="button" class="btn small" :disabled="busyId === it.id" @click="resend(it)">{{ busyId === it.id ? 'Sending…' : 'Send again' }}</button>
+          <button type="button" class="btn ghost small fb-remove" :disabled="busyId === it.id" @click="remove(it)">Remove</button>
+        </div>
       </article>
     </div>
   </div>

@@ -260,6 +260,16 @@ node tools/render-test.js /tmp/check                    # optional: render sampl
 - IG Story: the story's title on top, fields in columns. IG Feed: posts and pages stay in step. Preview rail fades into
   the page. Settings: links, FGL links, passwords and templates laid out in order.
 
+## v1.50.1
+
+- **ESSM import ("Partners only in ESSM")**: no more 7 at a time.
+  - **Why it happened:** each import request read both ESSM tabs and then created partners one by one, and Vercel stops a request after 30 s. About 7 partners fit before it was cut off.
+  - **Now:** each request stops by itself after about 18 s and says which partners are left. The page keeps going batch after batch until every ticked partner is in ("Bringing in… 12 / 40"). The ESSM read is kept for 5 minutes, so it isn't repeated for every batch.
+  - **No duplicates:** a partner that sits in several months of ESSM is brought in once, also across batches.
+  - **Two cards:** **New partners** (ticked) and **Look like a partner already on the site** (unticked, check each one), each with Select all / None.
+  - The page no longer jumps down after an import.
+- **Feedback**: a feedback that wasn't e-mailed (e.g. sent before the Apps Script was set up) has **Send again**, and every feedback has **Remove**.
+
 ## v1.50.0
 
 - **Fixed: tabs drawn blank or mixed up** (Settings showing under the Database, MKT Req or MedApp blank). In v1.49.0, Infoblasting's week strip watched the list of weeks before that list existed. The error stopped Vue part-way through drawing the site, so whatever was on screen stayed there and other tabs never drew. The watch now comes after the list. If a part of the page ever fails to draw again, a red notice says so and offers Refresh (`app.config.errorHandler`). A new check (e2e-v150) clicks through every tab as a visitor and as a developer, and fails on any drawing error.

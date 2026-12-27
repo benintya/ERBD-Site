@@ -100,12 +100,28 @@ export async function previewImport(s, today = todayJakarta()) {
 }
 
 /** Add the chosen ESSM rows as partners, each linked to its row. */
-export async function runImport(s, keys, actor, { year = null, today = todayJakarta() } = {}) {
-  const preview = await previewImport(s, today);
+// Reading both ESSM tabs takes a while, so the list is kept for a few minutes: a long import runs in several short
+// requests (Vercel stops one after 30 s) without reading ESSM again each time.
+let previewCache = null;
+async function cachedPreview(s, today) {
+  if (previewCache && Date.now() - previewCache.at < 5 * 60e3) return previewCache.v;
+  const v = await previewImport(s, today); if (v.ok) previewCache = { at: Date.now(), v }; return v;
+}
+export const dropImportCache = () => { previewCache = null; };
+/** "Find them": always a fresh read, kept for the import that follows. */
+export async function freshPreview(s, today = todayJakarta()) { previewCache = null; return cachedPreview(s, today); }
+
+/** Add the chosen ESSM rows as partners, each linked to its row. Stops after about `budgetMs` and says what's left. */
+export async function runImport(s, keys, actor, { year = null, today = todayJakarta(), budgetMs = 18000 } = {}) {
+  const t0 = Date.now();
+  const preview = await cachedPreview(s, today);
   if (!preview.ok) return preview;
   const want = new Set(keys.map((k) => (/^\d+$/.test(String(k)) ? `er:${k}` : String(k))));
-  const added = [];
+  const added = []; const made = (await s.listPartners()).map((p) => ({ name: p.name })); const remaining = [];
   for (const r of preview.rows.filter((x) => want.has(x.key))) {
+    if (Date.now() - t0 > budgetMs) { remaining.push(r.key); continue; }
+    // the same partner can sit in several months of ESSM: bring it in once
+    if (made.length && bestMatch(r.name, made).verdict === 'same') { added.push({ row: r.row, name: r.name, dup: true }); continue; }
     const { partner, error } = cleanPartner({ ...r.fields, year });
     if (error) { added.push({ row: r.row, name: r.name, error }); continue; }
     let p;
@@ -113,7 +129,8 @@ export async function runImport(s, keys, actor, { year = null, today = todayJaka
     const key = periodOf(r.month, today);
     const base = rowFor({ ...p, ...partner }, key);
     await s.setEssm(p.id, { entries: { [key]: { month: r.month, row: r.row, tab: r.tab, how: 'imported', name: r.name, values: base.values, links: base.links, at: new Date().toISOString() } } });
-    added.push({ row: r.row, name: r.name, id: p.id });
+    added.push({ row: r.row, name: r.name, id: p.id }); made.push({ name: r.name });
   }
-  return { ok: true, added };
+  if (!remaining.length) dropImportCache();
+  return { ok: true, added, remaining };
 }

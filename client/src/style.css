@@ -3744,3 +3744,10 @@ a.snd-chip.link:hover { background: color-mix(in srgb, #f2b705 38%, transparent)
 .conn-wrap:empty { display: none; }
 .conn-wrap { position: absolute; left: 0; right: 0; top: 100%; z-index: 6; box-shadow: 0 8px 18px -12px rgba(0,0,0,.35); }
 .conn-wrap .conn-banner { border-radius: 0; }
+/* ESSM import: new partners and look-alikes in separate cards */
+.imp-cards { display: grid; gap: 12px; }
+.imp-card { padding: 12px 14px; border-radius: 16px; background: var(--surface-solid); box-shadow: 0 6px 16px -10px rgba(20, 30, 60, .3); border: 1px solid color-mix(in srgb, var(--ink) 6%, transparent); }
+.imp-card.maybe { border-color: color-mix(in srgb, #d08a00 35%, transparent); background: color-mix(in srgb, #f2b705 6%, var(--surface-solid)); }
+.imp-card-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.imp-card .imp-scroll { max-height: 320px; }
+.fb-actions { display: flex; gap: 8px; margin-top: 8px; } .fb-remove { color: #c0392b; }
