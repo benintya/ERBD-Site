@@ -27,24 +27,125 @@ export const CATEGORIES = [
   { id: 'sponsor', label: 'Sponsor' },
   { id: 'exclusive', label: 'Exclusive partner' },
 ];
-export const STAKEHOLDER_GROUPS = [
-  { id: 'media', label: 'Media' },
-  { id: 'ngo', label: 'NGO / Community / Student Organization' },
-  { id: 'government', label: 'Government' },
-  { id: 'university', label: 'University' },
-  { id: 'school', label: 'School' },
-  { id: 'other', label: 'Other' },
+export const STAKEHOLDER_GROUPS = [ // tab: which ESSM tab the partner goes in; essm: ESSM's own dropdown word (default: the label)
+  { id: 'ngo', label: 'NGO / Communities', tab: 'er', essm: 'NGO/Community/Student Organization' },
+  { id: 'bemUi', label: 'BEM/HIMA inside UI', tab: 'er', essm: 'NGO/Community/Student Organization' },
+  { id: 'bemOther', label: 'BEM/HIMA outside UI', tab: 'er', essm: 'NGO/Community/Student Organization' },
+  { id: 'media', label: 'Media', tab: 'er' },
+  { id: 'government', label: 'Government', tab: 'er' },
+  { id: 'university', label: 'University', tab: 'er' },
+  { id: 'school', label: 'School', tab: 'er' },
+  { id: 'other', label: '[ER] Other', tab: 'er', essm: 'Other' },
+  // BD's tab writes some groups with invisible joiners (U+2060) and a trailing space: copied exactly so its dropdown accepts them
+  { id: 'energy', label: 'Energy, Materials & Industrials', tab: 'bd' },
+  { id: 'health', label: 'Health Care', tab: 'bd', essm: '\u2060Health Care' },
+  { id: 'financial', label: 'Financial (Bank & Insurance)', tab: 'bd', essm: '\u2060Financial (Bank & Insurance)' },
+  { id: 'tech', label: 'Tech Company', tab: 'bd', essm: '\u2060Tech Company' },
+  { id: 'fmcg', label: 'FMCG & FnB', tab: 'bd', essm: '\u2060\u2060FMCG & FnB' },
+  { id: 'comms', label: 'Communication Services', tab: 'bd' },
+  { id: 'ecommerce', label: 'E-Commerce and Retail', tab: 'bd', essm: 'E-Commerce and Retail ' },
+  { id: 'education', label: 'Education', tab: 'bd' },
+  { id: 'consulting', label: 'Consulting', tab: 'bd' },
+  { id: 'othersBd', label: '[BD] Others', tab: 'bd', essm: 'Others' },
 ];
+export const groupTab = (id) => STAKEHOLDER_GROUPS.find((g) => g.id === id)?.tab || 'er';
+export const essmGroupLabel = (id) => { const g = STAKEHOLDER_GROUPS.find((x) => x.id === id); return g ? g.essm || g.label : ''; };
+const plain = (t) => String(t || '').replace(/[\u2060\u200b\u00a0]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+/** ESSM's stakeholder text → group id, for the tab it was read from (the student-organization group comes back as NGO / Communities). */
+export function groupFromEssm(text, tab = 'er') {
+  const t = plain(text);
+  if (!t) return '';
+  const g = STAKEHOLDER_GROUPS.filter((x) => x.tab === tab).find((x) => plain(x.essm || x.label) === t || plain(x.label) === t);
+  if (!g) return '';
+  return g.essm === 'NGO/Community/Student Organization' ? 'ngo' : g.id;
+}
 export const OUTREACH = [
   { id: 'active', label: 'Active', note: 'we reached the partner' },
   { id: 'passive', label: 'Passive', note: 'the partner reached us' },
 ];
+/* v1.10: ESSM details (kept in the partner's `profile`) */
+export const PROJECT_SUPPORT = ['oGV', 'oGTa', 'oGTe', 'iGV - OP Taker', 'iGV - Non OP Taker', 'Membership', 'AFL', 'LV',
+  'Brand Activation', 'LC Initiatives', 'BD Project'];
+// BD's tab has its own list (the same words as its dropdown), for "prospected" and "final" project support
+export const PROJECT_SUPPORT_BD = ['oGX', 'IGV', 'Membership', 'LV', 'AFL', 'Brand Activation (IC/YT/Global Village)', 'BD Project', 'LC Initiatives', 'Others'];
+// Colours from the ESSM sheets (ER's "Summary Quarter" and BD's dropdown), so the buttons match what people know
+export const SUPPORT_COLORS = {
+  er: { oGV: '#e6654b', oGTa: '#408c9e', oGTe: '#e58e3f', 'iGV - OP Taker': '#d96b54', 'iGV - Non OP Taker': '#bc604e', Membership: '#b99cd0',
+    AFL: '#f6ca5e', LV: '#cf8939', 'Brand Activation': '#31596a', 'LC Initiatives': '#ba7d41', 'BD Project': '#c5e0f4' },
+  bd: { oGX: '#d85140', IGV: '#58a65c', Membership: '#ed762f', LV: '#f1bf42', AFL: '#69bbc4', 'Brand Activation (IC/YT/Global Village)': '#d7375c',
+    'BD Project': '#cf8939', 'LC Initiatives': '#b99cd0', Others: '#9e9e9e' },
+};
+/** { '--c': colour, '--ci': text colour on it } for a project support button. */
+export function supportStyle(label, tab = 'er') {
+  const c = SUPPORT_COLORS[tab]?.[label] || SUPPORT_COLORS.er[label] || SUPPORT_COLORS.bd[label];
+  if (!c) return {};
+  const n = parseInt(c.slice(1), 16), lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return { '--c': c, '--ci': lum > 0.68 ? '#1d2430' : '#ffffff' };
+}
+export const supportOptions = (group) => (groupTab(group) === 'bd' ? PROJECT_SUPPORT_BD : PROJECT_SUPPORT);
+// BD's sales checklist (ER's is worked out from the links)
+export const BD_STEPS = [
+  { id: 'bdOutreach', label: 'Outreaching' }, { id: 'bdReply', label: 'Reply' },
+  { id: 'bdProposal', label: 'Proposal created & sent' }, { id: 'bdMeeting', label: 'Sales meeting' },
+  { id: 'bdFollowUp', label: 'Follow-up' },
+];
+export const MR_SCORES = [
+  { id: 'mrValues', label: 'Values' }, { id: 'mrVision', label: 'Vision' },
+  { id: 'mrFocus', label: 'Current Focus' }, { id: 'mrProgram', label: 'Program' },
+];
+export const PROFILE_LINKS = [
+  { id: 'proposalLink', label: 'Proposal link' }, { id: 'momLink', label: 'MoM link' }, { id: 'contractLink', label: 'Contract link' },
+  { id: 'invoiceLink', label: 'Invoice link', bd: true },
+];
+export const emptyProfile = () => ({ picAiesec: '', projectSupport: [], mrValues: null, mrVision: null, mrFocus: null, mrProgram: null,
+  proposalLink: '', momLink: '', contractLink: '', invoiceLink: '', igAccount: '', igAccounts: [], aliases: [],
+  bdOutreach: false, bdReply: false, bdProposal: false, bdMeeting: false, bdFollowUp: false, finalSupport: [],
+  fromEssm: false, essmInactive: false }); // imported from ESSM (dates unknown); ESSM said Inactive
+export const mrTotal = (p) => MR_SCORES.reduce((a, m) => a + (Number(p?.[m.id]) || 0), 0);
+const URL_RE = /^https?:\/\/\S+$/i;
+/** Clean the ESSM details: { profile } or { error }. */
+/** '@x', 'x', 'instagram.com/x' → '@x'; '' for empty; null if it can't be a handle. */
+export function cleanIg(raw) {
+  const ig = s(raw).replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/[/?#].*$/, '').replace(/^@+/, '');
+  if (!ig) return '';
+  return /^[A-Za-z0-9._]{1,30}$/.test(ig) ? `@${ig}` : null;
+}
+export function cleanProfile(input = {}) {
+  const p = emptyProfile();
+  p.picAiesec = s(input.picAiesec).slice(0, 80);
+  const allSupport = [...PROJECT_SUPPORT, ...PROJECT_SUPPORT_BD];
+  p.projectSupport = [...new Set((Array.isArray(input.projectSupport) ? input.projectSupport : []).filter((x) => allSupport.includes(x)))];
+  p.finalSupport = [...new Set((Array.isArray(input.finalSupport) ? input.finalSupport : []).filter((x) => PROJECT_SUPPORT_BD.includes(x)))];
+  for (const st of BD_STEPS) p[st.id] = !!input[st.id];
+  for (const m of MR_SCORES) {
+    const v = input[m.id];
+    if (v === null || v === undefined || v === '') continue;
+    const n = Number(v);
+    if (!(Number.isInteger(n) && n >= 1 && n <= 5)) return { error: `${m.label} score must be 1 to 5.` };
+    p[m.id] = n;
+  }
+  for (const l of PROFILE_LINKS) {
+    p[l.id] = s(input[l.id]).slice(0, 500);
+    if (p[l.id] && !URL_RE.test(p[l.id])) return { error: `${l.label} must be a link starting with https://` };
+  }
+  const igs = [];
+  for (const raw of [...(Array.isArray(input.igAccounts) ? input.igAccounts : []), input.igAccount]) {
+    const ig = cleanIg(raw);
+    if (ig === null) return { error: `The Instagram account “${s(raw)}” looks wrong. Write it like @partner.id` };
+    if (ig && !igs.includes(ig)) igs.push(ig);
+  }
+  p.igAccounts = igs.slice(0, 10); p.igAccount = igs[0] || '';
+  p.aliases = [...new Set((Array.isArray(input.aliases) ? input.aliases : String(input.aliases || '').split(','))
+    .map((x) => s(x).slice(0, 120)).filter(Boolean))].slice(0, 10);
+  p.fromEssm = !!input.fromEssm; p.essmInactive = !!input.essmInactive;
+  return { profile: p };
+}
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 /** Today in Jakarta, as YYYY-MM-DD. */
 export const todayJakarta = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
 /** 'active' | 'upcoming' | 'ended' | 'none' (no contract dates). A contract counts through its end date. */
 export function contractStatus(p, today = todayJakarta()) {
-  if (!p?.contractStart && !p?.contractEnd) return 'none';
+  if (!p?.contractStart && !p?.contractEnd) return p?.essmInactive ? 'ended' : 'none'; // dates unknown: ESSM's Active/Inactive
   if (p.contractEnd && p.contractEnd < today) return 'ended';
   if (p.contractStart && p.contractStart > today) return 'upcoming';
   return 'active';
@@ -59,13 +160,12 @@ export function checkPeriod(start, end) {
 export const EXCLUSIVE_SUGGESTIONS = ['Exclusive Booth Partner', 'Exclusive Venue Partner', 'Exclusive Merchandise Partner', 'Exclusive Food & Beverage Partner', 'Exclusive Transportation Partner'];
 export const LOGO_VARIANTS = [
   { id: 'color', label: 'Main logo' },
-  { id: 'dark', label: 'Dark-mode version' },
-  { id: 'mono', label: 'Black & white version' },
+  { id: 'dark', label: 'All white version' },
 ];
 
 export const emptyPartner = () => ({
   stakeholderGroup: '', marketResearchDate: '', contractStart: '', contractEnd: '', outreach: '',
-  category: '', exclusiveType: '', noLogoObligation: false, year: null,
+  category: '', exclusiveType: '', noLogoObligation: false, year: null, ...emptyProfile(),
   name: '', address: '', postalCode: '', sectorId: '', sectorEn: '', bankName: '', bankAccount: '', bankHolder: '', notes: '',
   contacts: [emptyContact('representative')],
 });
@@ -146,5 +246,8 @@ export function cleanPartner(input = {}) {
   }
   if (p.contacts.filter((c) => c.role === 'representative').length > 1) return { error: 'A partner can have only one representative.' };
   if (p.contacts.filter((c) => c.role === 'coordinator').length > 1) return { error: 'A partner can have only one coordinator.' };
+  const pr = cleanProfile(input);
+  if (pr.error) return { error: pr.error };
+  Object.assign(p, pr.profile);
   return { partner: p };
 }

@@ -2,7 +2,16 @@
 // Empty fields become grey placeholders, the section being edited is highlighted, and
 // package numbers / blanks are coloured. The download itself never uses this (the server
 // validates and builds the real document).
-import { loaData, momData, normalizeLoa } from '@shared/logic.js';
+import { loaData, momData, normalizeLoa, isSpeaker } from '@shared/logic.js';
+import { customData } from '@shared/custom.js';
+import { config } from '../store.js';
+/** Added fields: their value, or a grey placeholder with the field's name. */
+function customPreview(doc, values = {}) {
+  const form = config.customForm || { fields: [] };
+  const d = customData(form, doc, values);
+  for (const f of form.fields) if (f.doc === doc && !String(values?.[f.tag] ?? '').trim()) { d[f.tag] = ph(f.label); if (f.type === 'date') d[`${f.tag}_en`] = ph(f.label); }
+  return d;
+}
 import { ph, wrapDeep, wrapRanges } from './marks.js';
 import { packageMarks } from '@shared/packages.js';
 import { blankMarks } from '../components/listUtils.js';
@@ -13,11 +22,12 @@ const todayIso = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60
 /* ---------------- LoA ---------------- */
 export const LOA_SECTIONS = {
   type: ['signDateId', 'signDateEn', 'aiesecRep', 'aiesecDept', 'aiesecPhone', 'aiesecEmail'],
-  partner: ['partnerName', 'partnerNameUpper', 'partnerAddress', 'partnerSectorId', 'partnerSectorEn', 'partnerRep', 'partnerRepTitleId', 'partnerRepTitleEn', 'partnerRepPoss'],
+  partner: ['partnerName', 'partnerNameUpper', 'partnerAddress', 'partnerSectorId', 'partnerSectorEn', 'partnerRep', 'partnerRepTitleId', 'partnerRepTitleEn', 'partnerRepPoss', 'partnerOrg'],
+  event: ['eventName', 'eventDateId', 'eventDateEn', 'eventTime', 'eventPlace', 'surveyId', 'surveyEn'],
   coord: ['coordName', 'coordTitleId', 'coordTitleEn', 'coordPhone', 'coordEmail', 'coordAddress'],
-  obl: ['obl1', 'obl2'],
+  obl: ['obl1', 'obl2'], obl1: ['obl1'], obl2: ['obl2'],
   plans: ['plans'],
-  money: ['amount', 'bankDetailsId', 'bankDetailsEn', 'itemId', 'itemEn', 'itemQty', 'itemValue', 'handoverPlace', 'recvId', 'recvEn', 'deliverId', 'deliverEn'],
+  money: ['amount', 'amountWordsId', 'amountWordsEn', 'bankDetailsId', 'bankDetailsEn', 'itemId', 'itemEn', 'itemQty', 'itemValue', 'handoverPlace', 'recvId', 'recvEn', 'deliverId', 'deliverEn'],
   period: ['startId', 'endId', 'startEn', 'endEn', 'durationId', 'durationEn'],
   number: ['number'],
 };
@@ -28,6 +38,7 @@ const LOA_PH = {
   coordPhone: 'telepon / phone', coordEmail: 'email', bankName: 'bank', bankAccount: 'nomor rekening / account number',
   bankHolder: 'atas nama / account holder', itemId: 'barang', itemEn: 'item', itemQty: 'jumlah / qty', handoverPlace: 'tempat / place',
 };
+const SPEAKER_PH = { partnerName: 'Nama Narasumber / Speaker Name', eventName: 'Nama Acara / Event Name', eventTime: 'waktu / time', eventPlace: 'tempat / place' };
 
 /** Pair two multi-line strings without throwing; empty halves become placeholders. */
 function lenientLines(ids, ens, emptyId, emptyEn) {
@@ -68,7 +79,7 @@ const colour = (points, pkg) => points.map((p) => ({ id: wrapRanges(p.id, marksF
 const LOA_FIELD_KEYS = {
   partnerName: ['partnerName', 'partnerNameUpper'], partnerRepGender: ['partnerRepPoss'],
   coordSame: ['coordName', 'coordTitleId', 'coordTitleEn'],
-  signDate: ['signDateId', 'signDateEn'], signerDept: ['aiesecRep', 'aiesecDept', 'aiesecPhone', 'aiesecEmail'],
+  signDate: ['signDateId', 'signDateEn'], eventDate: ['eventDateId', 'eventDateEn'], surveyDays: ['surveyId', 'surveyEn'], signerDept: ['aiesecRep', 'aiesecDept', 'aiesecPhone', 'aiesecEmail'],
   startDate: ['startId', 'startEn', 'durationId', 'durationEn'], endDate: ['endId', 'endEn', 'durationId', 'durationEn'],
   bankName: ['bankDetailsId', 'bankDetailsEn'], bankAccount: ['bankDetailsId', 'bankDetailsEn'], bankHolder: ['bankDetailsId', 'bankDetailsEn'],
   receiver: ['recvId', 'recvEn'], deliverer: ['deliverId', 'deliverEn'],
@@ -76,8 +87,10 @@ const LOA_FIELD_KEYS = {
 const LIST_FIELDS = { obl1: ['obl1Id', 'obl1En'], obl2: ['obl2Id', 'obl2En'], plans: ['plansId', 'plansEn'] };
 
 export function loaPreviewData(form, signers, focus, pkg, active) {
+  const speaker = isSpeaker(form);
   const f = normalizeLoa({ ...form });
-  for (const [k, label] of Object.entries(LOA_PH)) if (!t(f[k])) f[k] = ph(label);
+  for (const [k, label] of Object.entries(speaker ? { ...LOA_PH, ...SPEAKER_PH } : LOA_PH)) if (!t(f[k])) f[k] = ph(label);
+  if (speaker) { f.partnerRep = f.partnerName; if (!t(f.surveyDays)) f.surveyDays = '3'; }
   if (form.coordSame) { f.coordName = f.partnerRep; f.coordTitleId = f.partnerRepTitleId; f.coordTitleEn = f.partnerRepTitleEn; }
   if (!t(f.coordAddress)) f.coordAddress = f.partnerAddress;
   const noStart = !f.startDate, noEnd = !f.endDate;
@@ -86,17 +99,20 @@ export function loaPreviewData(form, signers, focus, pkg, active) {
   if (!f.endDate || f.endDate < f.startDate) f.endDate = f.startDate;
   Object.assign(f, {
     ...(() => { const x = lenientLines(f.obl1Id, f.obl1En, 'kewajiban PIHAK PERTAMA', "FIRST PARTY's obligations"); return { obl1Id: x.id, obl1En: x.en }; })(),
-    ...(() => { const x = lenientLines(f.obl2Id, f.obl2En, 'kewajiban PIHAK KEDUA', "SECOND PARTY's obligations"); return { obl2Id: x.id, obl2En: x.en }; })(),
+    ...(speaker && !t(f.obl2Id) && !t(f.obl2En) ? {} : (() => { const x = lenientLines(f.obl2Id, f.obl2En, 'kewajiban PIHAK KEDUA', "SECOND PARTY's obligations"); return { obl2Id: x.id, obl2En: x.en }; })()),
     ...(f.planFixed ? (() => { const x = lenientLines(f.plansId, f.plansEn, 'rencana kerja sama', 'cooperation plan'); return { plansId: x.id, plansEn: x.en }; })() : {}),
   });
   const s = { ...signers };
   if (!t(s[f.signerDept]?.name)) s[f.signerDept] = { ...s[f.signerDept], name: ph('Penandatangan / Signatory'), dept: s[f.signerDept]?.dept || f.signerDept };
 
   const d = loaData(f, s);
+  Object.assign(d, customPreview('loa', form.custom));
   if (noStart) { d.startId = ph('tanggal mulai'); d.startEn = ph('start date'); }
   if (noEnd) { d.endId = ph('tanggal selesai'); d.endEn = ph('end date'); }
   if (noStart || noEnd) { d.durationId = ph('durasi'); d.durationEn = ph('duration'); }
-  if (!t(form.amount)) d.amount = ph('jumlah / amount');
+  if (!t(form.amount)) { d.amount = ph('jumlah / amount'); d.amountWordsId = ph('terbilang'); d.amountWordsEn = ph('in words'); }
+  if (speaker && !t(form.eventDate)) { d.eventDateId = ph('tanggal acara'); d.eventDateEn = ph('event date'); }
+  if (speaker && !t(form.partnerOrg)) d.partnerOrg = '';
   if (!t(form.itemValue)) d.itemValue = ph('nilai / value');
   if (d.isCash) {
     d.bankDetailsId = `Nama Bank\t: ${f.bankName}\nNomor Rekening\t: ${f.bankAccount}\nAtas Nama\t: ${f.bankHolder}`;
@@ -145,6 +161,7 @@ export function momPreviewData(form, focus, hasPhotos, active) {
   f.attendees = people;
 
   const d = momData(f);
+  Object.assign(d, customPreview('mom', form.custom));
   if (noName) d.meetingName = ph('Meeting Name');
   if (noDate) { d.dateEn = ph('Date'); d.dayDateEn = ph('Day, date'); }
   if (fakeNote) {

@@ -5,8 +5,14 @@ import { DEFAULT_THEME, activeOccasion, pickGreeting, jakartaNow } from '@shared
 import { imageUrl } from './icons.js';
 
 export const theme = computed(() => config.theme || DEFAULT_THEME);
-/** Visitors can turn occasion themes off for themselves (Settings → You). */
-export const occasionsOn = useLocal('occasionThemes', true);
+/** Visitors can turn occasion themes on or off for themselves (Settings → You). Without a choice of their own they follow
+ *  the developers' switch ("themes off for everyone"). */
+const legacyOn = useLocal('occasionThemes', true); // before v1.41: false meant they turned it off
+export const occasionChoice = useLocal('occasionChoice', legacyOn.value === false ? 'off' : '');
+export const occasionsOn = computed({
+  get: () => (occasionChoice.value ? occasionChoice.value === 'on' : !config.themesOff),
+  set: (v) => { occasionChoice.value = v ? 'on' : 'off'; },
+});
 /** A developer's preview from Settings: { occasion, temps } (not saved, this browser tab only). */
 export const preview = ref(null);
 const tick = ref(Date.now());

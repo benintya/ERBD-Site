@@ -53,7 +53,20 @@ const RUN = {
   docDelete: (p) => api(`/documents/${p.id}`, { method: 'DELETE' }),
   stamp: (p) => { const fd = new FormData(); fd.append('file', p.blob, 'stamp.png'); return api('/stamp', { method: 'PUT', body: fd }); },
   feedbackEmails: (p) => api('/feedback-emails', { method: 'PUT', body: p }),
+  customForm: (p) => api('/custom-form', { method: 'PUT', body: p }),
+  templates: async (p) => { // upload new versions first, then switch versions
+    for (const [name, t] of Object.entries(p.uploads || {})) { const fd = new FormData(); fd.append('file', t.blob, t.filename); fd.append('filename', t.filename); await api(`/templates/${name}`, { method: 'PUT', body: fd }); }
+    for (const [name, version] of Object.entries(p.activate || {})) await api(`/templates/${name}/activate`, { body: { version } });
+  },
+  essmMode: (p) => api('/essm/mode', { method: 'PUT', body: p }),
   functionals: (p) => api('/functionals', { method: 'PUT', body: p }),
+  mktMessages: (p) => api('/mkt-messages', { method: 'PUT', body: p }),
+  mktKey: (p) => api('/mkt-key', { method: 'PUT', body: p }),
+  momRoles: (p) => api('/mom-roles', { method: 'PUT', body: p }),
+  targets: (p) => api('/tracker-targets', { method: 'PUT', body: p }),
+  prContact: (p) => api('/press-release/contact', { method: 'PUT', body: p }),
+  blogPics: (p) => api('/blog/config', { method: 'PUT', body: p }),
+  siteLogo: (p) => { const fd = new FormData(); if (p.reset) fd.append('reset', '1'); else fd.append('file', p.blob, p.blob.name || 'logo.png'); return api('/site-logo', { method: 'PUT', body: fd }); },
   theme: async (p) => {
     // upload new images first, then save the occasions pointing at them
     const theme = JSON.parse(JSON.stringify(p.theme));

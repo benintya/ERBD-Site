@@ -49,9 +49,15 @@ watch(isDark, (d) => { document.documentElement.dataset.theme = d ? 'dark' : 'li
 export function toggleTheme() { themePref.value = isDark.value ? 'light' : 'dark'; }
 
 /* ---------- access: site password + developer key (session cookie, checked by the server) ---------- */
-export const auth = reactive({ checked: false, role: null, devMode: false, devModeLocked: false, developerUntil: null });
+export const auth = reactive({ checked: false, role: null, devMode: false, devModeLocked: false, developerUntil: null, member: null });
 const setAuth = (a) => Object.assign(auth, { checked: true, role: a?.role || null, devMode: !!a?.devMode,
-  devModeLocked: !!a?.devModeLocked, developerUntil: a?.developerUntil || null });
+  devModeLocked: !!a?.devModeLocked, developerUntil: a?.developerUntil || null, member: a?.member || null });
+// personal PINs: the member list says who you are (nickname, full name, department, functional)
+watch(() => auth.member, (m) => {
+  if (!m) return;
+  const u = user.value;
+  u.name = m.nickname; if (m.fullName) u.fullName = m.fullName; if (m.dept) u.dept = m.dept; if (m.func) u.func = m.func;
+}, { immediate: true });
 hooks.onSignedOut = () => setAuth(null);
 hooks.onRoleChanged = () => checkAuth().then(loadConfig).catch(() => {});
 // Developer access lasts 3 hours: drop back to visitor when it ends, without waiting for a refused request.
@@ -64,7 +70,8 @@ watch(() => auth.developerUntil, (until) => {
 export async function checkAuth() {
   try { setAuth(await api('/auth/me')); } catch (e) { if (e.status === 401) setAuth(null); else { auth.checked = true; throw e; } }
 }
-export async function login(password) { setAuth(await api('/auth/login', { body: { password } })); await loadShared(); }
+export async function login(password, name, terms) { setAuth(await api('/auth/login', { body: { password, name, terms } })); await loadShared(); }
+export const pinsMode = async () => { try { return await api('/auth/mode'); } catch { return { keys: false }; } };
 export async function logout() { await api('/auth/logout', { method: 'POST' }); setAuth(null); }
 export async function enterDeveloper(key) { setAuth(await api('/auth/developer', { body: { key } })); await loadShared(); }
 export async function exitDeveloper() { setAuth(await api('/auth/developer/exit', { method: 'POST' })); await loadShared(); }
@@ -74,6 +81,11 @@ export const isDeveloper = computed(() => auth.role === 'developer');
 /* ---------- shared (server) ---------- */
 export const config = reactive({ loaded: false, signers: { ER: {}, BD: {} }, links: {}, storage: {} });
 export const partners = ref([]);
+// switch tab from inside a page (App watches it), and hand a done support request to the Collabs form
+export const navTo = ref('');
+export const collabPrefill = ref(null);
+/** Market Research → Partner Database: a new partner started with the name and the contacts picked on the MR page. */
+export const pardatPrefill = ref(null);
 /** Links to FGL's forms/trackers, or null while this developer session is in development mode. */
 export const links = computed(() => (auth.devMode ? null : config.links));
 
@@ -85,3 +97,6 @@ export const sessionTick = ref(0);
 watch(() => [auth.role, auth.devMode], () => { sessionTick.value++; });
 
 export const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+// MKT Request: true while the IG Feed tab (the one with a preview) is open, so the page widens only then
+export const mktFeed = ref(false);

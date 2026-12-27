@@ -2,12 +2,20 @@
 // Developers: welcome greetings and special occasions (top bar colours + images). Edits wait in the floating panel.
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { config } from '../store.js';
+import { api } from '../api.js';
 import { stage as queue, unstage, pendingOf, diffCount, cancelTick } from '../devChanges.js';
 import { DEFAULT_THEME, SLOTS, PLACEMENTS, ICONS, occasionOn, jakartaNow, cleanColor } from '@shared/occasions.js';
 import { iconUrl, imageUrl } from '../occasions/icons.js';
 import { preview } from '../occasions/state.js';
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
+// off for everyone (saved straight away): people who chose for themselves keep their choice
+const allBusy = ref(false);
+async function setAllOff(off) {
+  allBusy.value = true;
+  try { const d = await api('/themes-off', { method: 'PUT', body: { off } }); config.themesOff = d.off; msg.value = { ok: true, text: d.off ? 'Occasion themes are off for everyone (unless they turn them on themselves).' : 'Occasion themes are back on for everyone.' }; }
+  catch (e) { msg.value = { ok: false, text: e.message }; } finally { allBusy.value = false; }
+}
 const applied = () => config.theme || DEFAULT_THEME;
 const draft = ref(clone(applied()));
 const temps = ref({}); // temp:id → { blob, url } for images picked but not applied yet
@@ -86,6 +94,11 @@ function resetDefaults() {
     <p class="sub">Each visit gets one greeting for the time of day. During an occasion, its greeting, colours and images take over.
       Write <code>{name}</code> where the nickname goes (it shows in bold).</p>
 
+    <div class="theme-all" id="themesAll">
+      <label class="switch"><input type="checkbox" id="themesOffAll" :checked="!!config.themesOff" :disabled="allBusy" @change="setAllOff($event.target.checked)"><span class="track" />
+        {{ config.themesOff ? 'Occasion themes are off for everyone' : 'Occasion themes are on for everyone' }}</label>
+      <p class="hint">Off: nobody sees occasion colours and images unless they turn them back on for themselves in Settings.</p>
+    </div>
     <h3 class="list-title">Greetings</h3>
     <div class="greet-list">
       <div v-for="(g, i) in draft.greetings" :key="i" class="greet-row">

@@ -9,5 +9,9 @@ import '@fontsource/montserrat/800.css';
 import './fonts.css';
 import './style.css';
 import App from './App.vue';
+import { conn } from './api.js';
 
-createApp(App).mount('#app');
+const app = createApp(App);
+// A part of the page that fails to draw shouldn't fail silently: say so, so people refresh instead of seeing mixed-up tabs.
+app.config.errorHandler = (err, inst, info) => { console.error(err, info); conn.broken = String(err?.message || err).slice(0, 160); };
+app.mount('#app');

@@ -36,7 +36,7 @@ function track(e) {
     </aside>
     <!-- hidden preview: a full-height rail on the right that pulls the page open again -->
     <button v-if="!previewOn" type="button" class="pv-rail" id="showPreview" aria-label="Show the document preview" title="Show the document preview" @click="show">
-      <span class="pv-rail-chev" aria-hidden="true">‹</span><span class="pv-rail-t">Preview</span>
+      <span class="pv-rail-chev" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7" /></svg></span><span class="pv-rail-t">Preview</span>
     </button>
     <button class="btn pv-fab mobile" @click="mobileOpen = true">Preview</button>
   </div>

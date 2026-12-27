@@ -4,6 +4,15 @@ import { chromium } from '/opt/npm-tools/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
+// sign in: site password, nickname, and the Terms & Conditions (opened, statement ticked, agreed)
+async function signIn(pg, name = 'Ben', password = 'makaraerbd26') {
+  await pg.fill('#sitePassword', password);
+  if (!(await pg.getAttribute('#loginName', 'readonly'))) await pg.fill('#loginName', name);
+  if (!(await pg.isChecked('#termsAgree'))) { await pg.click('#openTerms'); await pg.check('#termsStatement'); await pg.click('#termsAccept'); }
+  await pg.click('.overlay button[type=submit]');
+}
+
+
 const BASE = process.argv[2] || 'http://localhost:3001';
 const OUT = process.argv[3] || '/tmp/e2e';
 fs.mkdirSync(OUT, { recursive: true });
@@ -27,15 +36,20 @@ const save = async (click, name) => { const [dl] = await Promise.all([page.waitF
 await page.goto(BASE + '/');
 await page.waitForSelector('#sitePassword');
 ok('site password is asked first (no tabs behind it)', await page.locator('main .card').count() === 0);
-await page.fill('#sitePassword', 'not-the-password'); await page.click('.overlay button[type=submit]');
+await page.fill('#sitePassword', 'not-the-password'); await page.fill('#loginName', 'Ben');
+ok('Terms & Conditions must be agreed before entering', await page.locator('.overlay button[type=submit]').isDisabled());
+await page.click('#termsAgree'); await page.waitForSelector('#termsDialog');
+ok('…ticking the box opens the terms (blurred behind) with the statement in your name', /I, Ben, hereby agree to keep confidential/.test(await page.textContent('#termsDialog'))
+  && /blur/.test(await page.locator('.terms-overlay').evaluate((e) => getComputedStyle(e).backdropFilter)) && await page.locator('#termsAccept').isDisabled());
+await page.locator('#termsDialog').screenshot({ path: `${OUT}/v1270_terms.png` });
+await page.check('#termsStatement'); await page.click('#termsAccept');
+ok('…agreeing ticks the box', await page.isChecked('#termsAgree'));
+await page.click('.overlay button[type=submit]');
 await page.waitForSelector('#loginError');
 ok('wrong password shows tries left', /4 tries left/.test(await page.textContent('#loginError')), await page.textContent('#loginError'));
 await page.fill('#sitePassword', 'makaraerbd26'); await page.click('.overlay button[type=submit]');
-await page.waitForSelector('#onboardName');
 
-/* ---------- onboarding ---------- */
-ok('onboarding asks only for a nickname', await page.locator('.overlay input').count() === 1 && await page.locator('.overlay select').count() === 0);
-await page.fill('#onboardName', 'Ben'); await page.click('text=Continue');
+/* ---------- onboarding: the nickname comes from the sign-in ---------- */
 /* ---------- details for FGL (functional, LINE, WhatsApp) ---------- */
 await page.waitForSelector('#profileOverlay');
 ok('first login asks for functional, LINE and WhatsApp, with the privacy note', await page.locator('#pfFunc').count() === 1
@@ -74,17 +88,20 @@ await page.selectOption('#purposeSelect', '__other'); await page.fill('#purposeO
 ok('purpose "Other…" feeds the number request', (await page.locator('#fglRequest').textContent()).includes('LoA - Venue Partner (Non-Monetary)'));
 await page.selectOption('#purposeSelect', 'Media Partner');
 ok('purpose guide moved out of the form (kept for ERBD Visit)', await page.locator('details.guide').count() === 0);
-ok('address placeholder has postal code', /\d{5}$/.test(await card('Second Party').locator('input').nth(1).getAttribute('placeholder')));
+ok('address placeholder has postal code', /\d{5}$/.test(await card('Second Party').locator('input:not([type=checkbox])').nth(1).getAttribute('placeholder')));
 
-const sp = card('Second Party').locator('input');
+const sp = card('Second Party').locator('input:not([type=checkbox])');
 await sp.nth(0).fill('PT Uji Coba'); await sp.nth(1).fill('Jl. Uji No. 2, Jakarta 10110');
 await sp.nth(2).fill('bidang media'); await sp.nth(3).fill('the media industry');
 await sp.nth(4).fill('Dedi Uji'); await sp.nth(5).fill('Direktur'); await sp.nth(6).fill('Director');
 const co = card('Partner coordinator (Pasal Koordinator)').locator('input:not([type=checkbox])');
 await co.nth(0).fill('0811'); await co.nth(1).fill('dedi@uji.id');
 
-const obl = card('Obligations');
+const obl = page.locator('#oblFirst, #oblSecond'); // Pasal 2 and Pasal 3 are separate cards
 const lists = obl.locator('.plist');
+// examples are folded away until opened
+ok('LoA examples are folded until clicked', await obl.locator('.examples .example').count() === 0);
+await obl.locator('.examples .ex-toggle').nth(0).click(); await obl.locator('.examples .ex-toggle').nth(1).click();
 // add an example card into the First Party list
 await obl.locator('.examples').nth(0).locator('.ex-add').nth(4).click();
 let idCells = lists.nth(0).locator('textarea.id'), enCells = lists.nth(0).locator('textarea.en');
@@ -129,18 +146,23 @@ await per.nth(0).fill('2026-12-01'); await per.nth(1).fill('2027-01-05');
 await page.waitForTimeout(1200);
 ok('duration shown in the preview', (await page.locator('.split-preview:visible .pv-page').textContent()).includes('1 (satu) bulan 5 (lima) hari'));
 let name = await save(() => page.click('text=Download draft (.docx)'), 'loa.docx');
+ok('LoA file named “[LoA] AIESEC in UI x Partner”', /^\[LoA\] AIESEC in UI x .+\.docx$/.test(name), name);
 ok('LINE and WhatsApp aren’t sent to the server', sentUser && sentUser.func === 'Partnership' && !('line' in sentUser) && !('whatsapp' in sentUser) && !JSON.stringify(sentUser).includes('benfarrel'), JSON.stringify(sentUser));
 let txt = docText(`${OUT}/loa.docx`);
 ok('LoA has example obligation in both languages', txt.includes('Menyertakan logo PIHAK KEDUA di baris pertama') && txt.includes('Include the SECOND PARTY'));
 ok('LoA has typed point + pasted plans', txt.includes('Mengunggah 1 (satu) konten.') && txt.includes('Instagram Story on 6th December 2026.'));
 ok('LoA duration', txt.includes('1 (satu) bulan 5 (lima) hari') && txt.includes('1 (one) month and 5 (five) days'));
-ok('visitors see the red FGL buttons (live)', await page.locator('a.btn.red:visible').count() === 3);
-await obl.screenshot({ path: `${OUT}/ui_loa_obligations.png` });
+ok('visitors see the red FGL buttons (live)', await page.locator('#openPrefilled:visible').count() === 1 && await page.locator('a.btn.red:visible').count() === 2);
+await page.locator('#oblFirst').screenshot({ path: `${OUT}/ui_loa_obligations.png` });
 
 /* ---------- MoM ---------- */
-await page.click('nav >> text=Minutes of Meeting');
-const mt = card('Meeting').locator('input');
-await mt.nth(0).fill('AIESEC in UI x PT Uji Coba'); await mt.nth(2).fill('19:00'); await mt.nth(3).fill('20:00'); await mt.nth(4).fill('Pusgiwa UI');
+await page.click('nav button[title="Minutes of Meeting"]');
+const mk = (k) => card('Meeting').locator(`[data-k="${k}"]`);
+await mk('partner').fill('PT Uji Coba');
+ok('MoM: the meeting name example follows the partner', /AIESEC in UI x PT Uji Coba Introduction Meeting/.test(await mk('meetingName').getAttribute('placeholder')));
+await mk('meetingName').fill('AIESEC in UI x PT Uji Coba'); await mk('start').fill('19:00'); await mk('end').fill('20:00'); await mk('building').fill('Pusgiwa UI');
+const yStart = await mk('start').boundingBox(), yEnd = await mk('end').boundingBox(), yDate = await mk('date').boundingBox();
+ok('…date, start and end on one line', Math.abs(yStart.y - yEnd.y) < 2 && Math.abs(yStart.y - yDate.y) < 2);
 await page.click('#addExternal');
 ok('external section sits above AIESEC section', await page.evaluate(() => {
   const rows = [...document.querySelectorAll('.att-list > *')];
@@ -150,7 +172,11 @@ await page.locator('div.ext-row .a-name').fill('Rina Pratiwi'); await page.locat
 const aiesec = page.locator('.att-row:not(.ext-row):has(.a-chair)');
 const people = [['Ana', 'Team Member of Outreach'], ['Ben', 'Local Committee Vice President of External Relations'], ['Cici', 'Team Leader of Outreach']];
 for (let i = 0; i < 3; i++) { await aiesec.nth(i).locator('.a-name').fill(people[i][0]); await aiesec.nth(i).locator('.a-role').fill(people[i][1]); }
-await aiesec.nth(1).locator('.a-chair').check(); await aiesec.nth(2).locator('.a-note').check(); await page.locator('div.ext-row .a-rep').check();
+await aiesec.nth(1).locator('.a-chair').check();
+ok('“Chair” is now “Presenter”', /Presenter/.test(await aiesec.nth(1).textContent()) && !/Chair/.test(await aiesec.nth(1).textContent()));
+await aiesec.nth(1).locator('.a-note').check({ force: true }).catch(() => {});
+ok('the presenter can’t also be the note taker', /Presenter may not have the same role of a notetaker/.test(await aiesec.nth(1).textContent()) && !(await aiesec.nth(1).locator('.a-note').isChecked()));
+await aiesec.nth(2).locator('.a-note').check(); await page.locator('div.ext-row .a-rep').check();
 // agenda bullets
 const ag = page.locator('table.agenda tbody tr');
 await ag.nth(0).locator('.blist textarea').first().click(); await page.keyboard.type('Ben: opened the meeting'); await page.keyboard.press('Enter'); await page.keyboard.type('Rina: introduced PT Uji Coba');
@@ -159,31 +185,32 @@ await ag.nth(1).locator('.g-topic').fill('Partnership benefits');
 await ag.nth(1).locator('.blist textarea').first().fill('Cici: explained the benefit packages');
 // results: example + typed
 const res = card('Meeting result & proof');
+ok('the conclusion examples use the partner’s name', /PT Uji Coba will discuss more/.test(await res.locator('.ex-main').first().textContent()));
 await res.locator('.ex-add').nth(0).click();
 await res.locator('#results textarea').last().click(); await page.keyboard.press('End'); await page.keyboard.press('Enter'); await page.keyboard.type('LoA draft to be sent by 1st December 2026.');
 ok('results are numbered', (await res.locator('#results .marker').nth(1).textContent()).trim() === '2.');
 await page.setInputFiles('#proof', ['tools/proof.png']); await page.waitForTimeout(600);
 name = await save(() => page.click('#momGo'), 'mom.docx');
+ok('MoM file named “[MoM] AIESEC in UI x …”', /^\[MoM\] AIESEC in UI x .+\.docx$/.test(name), name);
 txt = docText(`${OUT}/mom.docx`);
 const att = execFileSync('python3', ['-c', 'import docx,sys; t=docx.Document(sys.argv[1]).tables[0]; print("|".join(r.cells[0].text for r in t.rows[1:]))', `${OUT}/mom.docx`]).toString().trim();
 ok('attendance: external first, then by role', att === 'Rina Pratiwi|Ben|Cici|Ana', att);
-ok('MoM agenda + results content', txt.includes('Rina: introduced PT Uji Coba') && txt.includes('My Digital Academy will discuss') && txt.includes('LoA draft to be sent'));
+ok('MoM agenda + results content', txt.includes('Rina: introduced PT Uji Coba') && txt.includes('PT Uji Coba will discuss') && txt.includes('LoA draft to be sent'));
 ok('external rep prints their position', txt.includes('Head of Partnerships of PT Uji Coba'));
 await page.screenshot({ path: `${OUT}/ui_mom_light.png`, fullPage: true });
 
 /* ---------- history ---------- */
-await page.click('nav >> text=History'); await page.waitForTimeout(400);
+await page.click('nav button[title="History"]'); await page.waitForTimeout(400);
 ok('history PIC is the nickname', (await page.locator('table.list:has(th:text-is("PIC")) tbody tr').first().locator('td').nth(4).textContent()).trim().startsWith('Ben'));
 
 /* ---------- shared partner database: a second visitor ---------- */
-await page.click('nav >> text=Partner Database'); await page.waitForSelector('#partnerGrid');
+await page.click('nav button[data-tab="partners"]'); await page.waitForSelector('#partnerGrid');
 ok('LoA download added the partner to the database', (await page.textContent('#partnerGrid')).includes('PT Uji Coba'));
 ok('…with the LoA period as its contract', await page.locator('.pcard[data-name="PT Uji Coba"] .pcard-status').count() === 1);
 const ctx2 = await browser.newContext({ viewport: { width: 1180, height: 950 } });
 await ctx2.addInitScript(() => { try { sessionStorage.setItem('erbd.feedbackShown', '1'); } catch {} });
 const p2 = await ctx2.newPage(); p2.on('pageerror', (e) => errors.push('p2: ' + e.message));
-await p2.goto(BASE + '/#partners'); await p2.fill('#sitePassword', 'makaraerbd26'); await p2.click('.overlay button[type=submit]');
-await p2.fill('#onboardName', 'Cici'); await p2.click('text=Continue'); await p2.waitForSelector('#profileOverlay'); await p2.selectOption('#pfFunc', 'Partnership'); await p2.fill('#pfLine', 'tester'); await p2.fill('#pfWa', '081234567890'); await p2.click('#saveProfile');
+await p2.goto(BASE + '/#partners'); await signIn(p2, 'Cici'); await p2.waitForSelector('#profileOverlay'); await p2.selectOption('#pfFunc', 'Partnership'); await p2.fill('#pfLine', 'tester'); await p2.fill('#pfWa', '081234567890'); await p2.click('#saveProfile');
 await p2.waitForSelector('#partnerGrid');
 ok('second visitor sees the same partners', (await p2.textContent('#partnerGrid')).includes('PT Uji Coba'));
 await p2.click('#newPartner');
@@ -192,7 +219,7 @@ await p2.selectOption('#pGroup', 'other'); await p2.fill('#pResearch', '2026-11-
 await p2.locator('.cName').first().fill('Sari Wulandari'); await p2.locator('.cEmail').first().fill('sari@kopimakara.id');
 await p2.click('#savePartner'); await p2.waitForSelector('#partnerGrid');
 ok('second visitor adds a partner', (await p2.textContent('#partnerGrid')).includes('CV Kopi Makara'));
-await page.click('text=Refresh'); await page.waitForTimeout(400);
+await page.click('#refreshPartners'); await page.waitForTimeout(400);
 ok('first visitor sees it after refresh, with who added it', (await page.textContent('#partnerGrid')).includes('CV Kopi Makara') && (await page.textContent('#partnerGrid')).includes('Cici'));
 // both open the same partner; Cici saves first; Ben gets a clear conflict
 const editOf = (pg, name) => pg.locator(`#partnerGrid .pcard[data-name="${name}"]`).click();
@@ -205,15 +232,15 @@ ok('reload loads their version', (await page.inputValue('#pNotes')) === 'Prefers
 await page.click('text=Cancel');
 await page.screenshot({ path: `${OUT}/ui_partners.png`, fullPage: true });
 // LoA autofill from the database
-await page.click('nav >> text=Letter of Agreement');
-await card('Second Party').locator('input').nth(0).fill('CV Kopi Makara');
+await page.click('nav button[title="Letter of Agreement"]');
+await card('Second Party').locator('input:not([type=checkbox])').nth(0).fill('CV Kopi Makara');
 await page.waitForSelector('#partnerMatched');
-ok('LoA fills in from the database (postal code + representative)', (await card('Second Party').locator('input').nth(1).inputValue()).endsWith('16424')
-  && (await card('Second Party').locator('input').nth(4).inputValue()) === 'Sari Wulandari');
+ok('LoA fills in from the database (postal code + representative)', (await card('Second Party').locator('input:not([type=checkbox])').nth(1).inputValue()).endsWith('16424')
+  && (await card('Second Party').locator('input:not([type=checkbox])').nth(4).inputValue()) === 'Sari Wulandari');
 ok('visitor has no delete button and no developer settings', await page.locator('text=Remove partner').count() === 0);
 
 /* ---------- developer key ---------- */
-await page.click('nav >> text=Settings');
+await page.click('nav button[title="Settings"]');
 ok('visitor sees no shared settings', await page.locator('text=FGL forms & trackers').count() === 0);
 await page.fill('#devKey', 'wrong-key-123'); await page.click('#devEnter'); await page.waitForSelector('#devError');
 ok('wrong developer key shows tries left', /4 tries left/.test(await page.textContent('#devError')));
@@ -223,14 +250,14 @@ ok('developer sees passwords, settings and activity log', await page.locator('#s
 await page.waitForSelector('#auditTable');
 ok('activity log shows Cici’s partner edits', (await page.textContent('#auditTable')).includes('Cici') && (await page.textContent('#auditTable')).includes('Edited CV Kopi Makara'));
 await page.screenshot({ path: `${OUT}/ui_settings_dev.png`, fullPage: true });
-await page.click('nav >> text=Letter of Agreement');
+await page.click('nav button[title="Letter of Agreement"]');
 ok('dev mode hides the red buttons for the developer', await page.locator('a.btn.red:visible').count() === 0);
-await p2.click('nav >> text=Letter of Agreement');
-ok('…while the other visitor still sees them', await p2.locator('a.btn.red:visible').count() === 3 && await p2.locator('.devbar').count() === 0);
-await page.click('nav >> text=Settings'); await page.locator('label.switch:has(#devSwitch)').click(); await page.waitForTimeout(400);
-await page.click('nav >> text=Letter of Agreement');
-ok('developer can switch dev mode off for themselves', await page.locator('a.btn.red:visible').count() === 3);
-await page.click('nav >> text=Settings'); await page.locator('label.switch:has(#devSwitch)').click(); await page.waitForTimeout(300);
+await p2.click('nav button[title="Letter of Agreement"]');
+ok('…while the other visitor still sees them', await p2.locator('a.btn.red:visible').count() === 2 && await p2.locator('.devbar').count() === 0);
+await page.click('nav button[title="Settings"]'); await page.locator('label.switch:has(#devSwitch)').click(); await page.waitForTimeout(400);
+await page.click('nav button[title="Letter of Agreement"]');
+ok('developer can switch dev mode off for themselves', await page.locator('a.btn.red:visible').count() === 2);
+await page.click('nav button[title="Settings"]'); await page.locator('label.switch:has(#devSwitch)').click(); await page.waitForTimeout(300);
 
 // password change signs the other visitor out
 await page.fill('#newVisitorPw', 'newsitepass26'); await page.fill('#newVisitorPw2', 'newsitepass26'); await page.click('#saveVisitorPw');
@@ -238,14 +265,14 @@ await page.waitForSelector('#visitorPwMsg');
 ok('password change waits for Apply', /Waiting to apply/.test(await page.textContent('#visitorPwMsg')) && /1 change made/.test(await page.textContent('#devCount')));
 await page.click('#devApply'); await page.waitForSelector('#devApply', { state: 'detached' });
 ok('developer changes the site password', true);
-await p2.click('nav >> text=Partner Database'); await p2.waitForSelector('#sitePassword', { timeout: 5000 }).catch(() => {});
+await p2.click('nav button[data-tab="partners"]'); await p2.waitForSelector('#sitePassword', { timeout: 5000 }).catch(() => {});
 ok('other visitor is sent back to the password screen', await p2.locator('#sitePassword').count() === 1);
 await page.reload(); await page.waitForSelector('#devBadge');
 ok('developer stays signed in after the change', await page.locator('#sitePassword').count() === 0);
 await page.click('.icon-btn[aria-label]'); await page.waitForTimeout(300);
-await page.click('nav >> text=Partner Database'); await page.waitForTimeout(300);
+await page.click('nav button[data-tab="partners"]'); await page.waitForTimeout(300);
 await page.screenshot({ path: `${OUT}/ui_partners_dark.png`, fullPage: true });
-await page.click('nav >> text=Minutes of Meeting');
+await page.click('nav button[title="Minutes of Meeting"]');
 await page.reload(); await page.waitForTimeout(500);
 ok('drafts survive reload', (await page.locator('div.ext-row .a-name').inputValue()) === 'Rina Pratiwi');
 await ctx2.close();

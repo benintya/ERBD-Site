@@ -35,6 +35,8 @@ async function again(d) {
 const delKey = (d) => `doc:${d.id}`;
 function removeDoc(d) { queue({ key: delKey(d), kind: 'docDelete', label: `Delete ${d.filename} from History`, count: 1, payload: { id: d.id } }); }
 const fmt = (s) => new Date(s).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+const fmtDay = (s) => new Date(s).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' });
+const fmtTime = (s) => new Date(s).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' });
 const kb = (n) => (n ? `${Math.round(n / 1024)} KB` : '');
 </script>
 
@@ -52,17 +54,17 @@ const kb = (n) => (n ? `${Math.round(n / 1024)} KB` : '');
     </div>
     <div v-if="error" class="msg err">{{ error }}</div>
     <table class="list" v-if="shown.length" id="historyTable">
-      <thead><tr><th>When</th><th>Document</th><th>Partner / meeting</th><th>Number</th><th>PIC</th><th /></tr></thead>
+      <thead><tr><th class="h-when">When</th><th class="h-doc">Document</th><th>Partner / meeting</th><th class="h-num">Number</th><th class="h-pic">PIC</th><th /></tr></thead>
       <tbody>
         <tr v-for="d in shown" :key="d.id" :class="{ removing: isPending(delKey(d)) }">
-          <td style="white-space:nowrap">{{ fmt(d.createdAt) }}</td>
-          <td>{{ d.type }}<br>
+          <td class="h-when"><b>{{ fmtDay(d.createdAt) }}</b><small>{{ fmtTime(d.createdAt) }}</small></td>
+          <td class="h-doc"><span class="h-type">{{ d.type }}</span>
             <span class="pill" :class="{ ok: d.stage === 'final' }">{{ d.stage }}</span>
             <span v-if="d.dev" class="pill dev" title="Made in development mode. Only developers see it.">dev</span></td>
-          <td>{{ d.title }}</td>
-          <td>{{ d.number || '–' }}</td>
-          <td>{{ d.pic || '–' }} <span class="hint">{{ d.dept }}</span></td>
-          <td style="text-align:right"><button class="btn ghost small dl" :disabled="busyId === d.id" :title="d.filename + ' · ' + kb(d.size)" @click="again(d)">Download</button>
+          <td class="h-title">{{ d.title }}</td>
+          <td class="h-num">{{ d.number || '–' }}</td>
+          <td class="h-pic"><span>{{ d.pic || '–' }}</span><span v-if="d.dept" class="h-dept">{{ d.dept }}</span></td>
+          <td class="h-act"><button class="btn ghost small dl" :disabled="busyId === d.id" :title="d.filename + ' · ' + kb(d.size)" @click="again(d)">Download</button>
             <button v-if="isDeveloper && isPending(delKey(d))" class="btn ghost small undo" @click="unstage(delKey(d))">Undo delete</button>
             <button v-else-if="isDeveloper" class="btn ghost small danger del" :title="`Delete ${d.filename}`" @click="removeDoc(d)">Delete</button></td>
         </tr>

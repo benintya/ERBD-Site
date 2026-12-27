@@ -5,7 +5,7 @@ export const DEFAULT_CONFIG = {
   },
   links: {
     numberForm: 'https://docs.google.com/forms/d/e/1FAIpQLSfOiOVAf2g3fSCEwiq0LNWPnviDnIh3pNFvEG5PHaASOyATDA/viewform',
-    letterTracker: 'https://docs.google.com/spreadsheets/u/0/d/1z3Rp6a7A3LLA4hSn4nCuxgP383ZbSg_9mOWCOZHm96c/htmlembed?gid=2076130937',
+    letterTracker: 'https://docs.google.com/spreadsheets/d/1chTe8RoCWAJIXOsP1BfkOXFRX-ejQbJnI_OvTB2uCEE/edit?usp=sharing',
     momForm: 'https://docs.google.com/forms/d/e/1FAIpQLSdsjGMIZrWwygDeY261MKzQ_o0RdQGINFKt_PshcB2XM8F94A/viewform',
     momTracker: 'https://docs.google.com/spreadsheets/d/1MwDQ6pEfUgYi1xlTCvA6gzgtFH9J1MJMJz-gWadtya0/edit?gid=1573471881#gid=1573471881',
     signCom: 'https://sign.com/', // developers set the exact Sign.com documents page in Settings

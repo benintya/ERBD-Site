@@ -17,7 +17,7 @@ function privateIp(ip) {
   return v === '::' || v === '::1' || v.startsWith('fc') || v.startsWith('fd') || v.startsWith('fe80') || v.startsWith('ff');
 }
 
-async function checkHost(url) {
+export async function checkHost(url) {
   if (!/^https?:$/.test(url.protocol)) throw new Error('Use an http or https link.');
   if (process.env.LOGO_FETCH_ALLOW_PRIVATE === '1') return; // tests only
   const addrs = net.isIP(url.hostname) ? [{ address: url.hostname }] : await dns.lookup(url.hostname, { all: true }).catch(() => []);

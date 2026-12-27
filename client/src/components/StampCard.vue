@@ -2,6 +2,8 @@
 // The AIESEC in UI stamp under the Sign.com step: everyone downloads it; only developers replace it (PNG only).
 // A developer's replacement waits in the floating panel until applied.
 import { computed, ref, watch } from 'vue';
+const props = defineProps({ prefix: { type: String, default: '' } }); // a second copy on the page (MoM) gets other ids
+const pid = (x) => (props.prefix ? `${props.prefix}${x[0].toUpperCase()}${x.slice(1)}` : x);
 import { isDeveloper } from '../store.js';
 import { stage, unstage, pendingOf, appliedTick } from '../devChanges.js';
 
@@ -25,16 +27,16 @@ async function pick(e) {
 </script>
 
 <template>
-  <div class="stamp-card" id="stampCard">
+  <div class="stamp-card" :id="pid('stampCard')">
     <div class="stamp-img"><img :src="src" alt="AIESEC in UI stamp"></div>
     <div class="stamp-body">
       <strong>AIESEC in UI stamp</strong>
       <span class="hint">PNG with a transparent background, to put on the LoA in Sign.com.</span>
       <div class="actions">
-        <a class="btn small" id="downloadStamp" href="/api/stamp?download=1" download="AIESEC in UI stamp.png">Download stamp (PNG)</a>
+        <a class="btn small" :id="pid('downloadStamp')" href="/api/stamp?download=1" download="AIESEC in UI stamp.png">Download stamp (PNG)</a>
         <template v-if="isDeveloper">
-          <button type="button" class="btn ghost small" id="replaceStamp" @click="input.click()">Replace stamp</button>
-          <input ref="input" type="file" accept="image/png" hidden id="stampFile" @change="pick">
+          <button type="button" class="btn ghost small" :id="pid('replaceStamp')" @click="input.click()">Replace stamp</button>
+          <input ref="input" type="file" accept="image/png" hidden :id="pid('stampFile')" @change="pick">
         </template>
       </div>
       <div v-if="waiting" class="pending-tag">New stamp, not applied · <button type="button" class="linkish" @click="unstage('stamp')">Undo</button></div>

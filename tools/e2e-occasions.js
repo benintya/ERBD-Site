@@ -5,6 +5,15 @@ import { chromium } from '/opt/npm-tools/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 import http from 'node:http';
 
+// sign in: site password, nickname, and the Terms & Conditions (opened, statement ticked, agreed)
+async function signIn(pg, name = 'Ben', password = 'makaraerbd26') {
+  await pg.fill('#sitePassword', password);
+  if (!(await pg.getAttribute('#loginName', 'readonly'))) await pg.fill('#loginName', name);
+  if (!(await pg.isChecked('#termsAgree'))) { await pg.click('#openTerms'); await pg.check('#termsStatement'); await pg.click('#termsAccept'); }
+  await pg.click('.overlay button[type=submit]');
+}
+
+
 const BASE = process.argv[2] || 'http://localhost:3001';
 const OUT = process.argv[3] || '/tmp/e2e';
 fs.mkdirSync(OUT, { recursive: true });
@@ -28,8 +37,7 @@ const rgb = (sel) => page.locator(sel).evaluate((e) => getComputedStyle(e).backg
 const applyAll = async () => { await page.click('#devApply'); await page.waitForSelector('#devApply', { state: 'detached' }); await page.waitForTimeout(400); };
 
 await page.goto(BASE + '/');
-await page.fill('#sitePassword', 'makaraerbd26'); await page.click('.overlay button[type=submit]');
-await page.fill('#onboardName', 'Ben'); await page.click('text=Continue'); await page.waitForSelector('#profileOverlay'); await page.selectOption('#pfFunc', 'Partnership'); await page.fill('#pfLine', 'tester'); await page.fill('#pfWa', '081234567890'); await page.click('#saveProfile');
+await signIn(page, 'Ben'); await page.waitForSelector('#profileOverlay'); await page.selectOption('#pfFunc', 'Partnership'); await page.fill('#pfLine', 'tester'); await page.fill('#pfWa', '081234567890'); await page.click('#saveProfile');
 await page.waitForSelector('#welcome .w-name');
 
 /* ---------- greeting ---------- */
@@ -55,7 +63,7 @@ if (christmas) {
   const p3 = await ctx.newPage(); await p3.goto(BASE + '/#loa'); await p3.waitForSelector('#welcome .w-name');
   const g3 = (await p3.textContent('#welcome')).trim();
   ok('the next visit gets an everyday greeting (Christmas colours stay)', g3 !== 'Merry Christmas, Ben!' && await p3.locator('header[data-occasion=christmas]').count() === 1, g3);
-  await p3.click('nav >> text=Settings'); await p3.locator('label.switch:has(#occasionSwitch)').click();
+  await p3.click('nav button[title="Settings"]'); await p3.locator('label.switch:has(#occasionSwitch)').click();
   ok('a visitor can turn occasion themes off for themselves', await p3.locator('header.occ').count() === 0 && await p3.locator('.occ-bg').count() === 0);
   await p3.locator('label.switch:has(#occasionSwitch)').click();
   ok('…and back on', await p3.locator('header[data-occasion=christmas]').count() === 1);
@@ -70,7 +78,7 @@ const vis = await page.evaluate(async () => ({
 ok('visitors can’t see the sheet setup or edit occasions', vis.sync === 403 && vis.theme === 403, JSON.stringify(vis));
 
 /* ---------- developer: occasions editor ---------- */
-await page.click('nav >> text=Settings');
+await page.click('nav button[title="Settings"]');
 await page.fill('#devKey', 'makaradevelop'); await page.click('#devEnter'); await page.waitForSelector('#themeEditor');
 await page.click('#themeEditor .occ-item[data-occ=christmas] .occ-head');
 await page.locator('#themeEditor .occ-item[data-occ=christmas] label.check:has-text("Turned on") input').uncheck();
@@ -117,7 +125,7 @@ const bad = await page.evaluate(async (th) => {
 ok('colour codes can’t smuggle in CSS', bad === '#222222', bad);
 
 /* ---------- Google Sheet backup ---------- */
-await page.click('nav >> text=Settings'); await page.waitForSelector('#sheetSync #syncScriptUrl'); await page.waitForTimeout(400);
+await page.click('nav button[title="Settings"]'); await page.waitForSelector('#sheetSync #syncScriptUrl'); await page.waitForTimeout(400);
 ok('sheet backup starts with your spreadsheet link and isn’t set up', (await page.inputValue('#syncSheetUrl')).includes('1F7PzOsanw4NZpgHcldZJv5L8hqBYdA676lDN8HjHxYA')
   && /Not set up/.test(await page.textContent('#syncStatus')));
 const script = await page.evaluate(async () => (await (await fetch('/api/sheet-sync')).json()).script);
@@ -153,21 +161,21 @@ await page.locator('#sheetSync').screenshot({ path: `${OUT}/v190_sheet.png` });
 /* ---------- feedback ---------- */
 answer = { ok: true }; got.length = 0;
 await page.click('#openFeedback'); await page.waitForSelector('#feedbackTab');
-ok('"Got feedback?" box opens (bottom right)', /Got feedback\?/.test(await page.textContent('#feedbackTab')));
+ok('the feedback box opens (bottom right) and asks for a 1–10 rating', /How satisfied are you with ERBD Site services\?/.test(await page.textContent('#feedbackTab')) && await page.locator('#feedbackStars button').count() === 10);
 await page.fill('#feedbackText', 'The MoM preview could zoom.'); await page.click('#feedbackSend');
 await page.waitForSelector('#feedbackDone');
 for (let i = 0; i < 40 && !got.some((b) => b.action === 'feedback'); i++) await page.waitForTimeout(150);
 const mail = got.find((b) => b.action === 'feedback');
 ok('feedback is emailed to the developers through the Apps Script', !!mail && mail.to.join() === 'benintyaa@gmail.com' && mail.subject === 'New ERBD Site feedback!'
   && mail.body.includes('New ERBD Site feedback!\nBy Ben (Partnership).') && mail.body.includes('Feedback: The MoM preview could zoom.') && mail.secret === secret, JSON.stringify(mail));
-await page.reload(); await page.click('nav >> text=Settings'); await page.waitForSelector('#feedbackCard .fb-item');
+await page.reload(); await page.click('nav button[title="Settings"]'); await page.waitForSelector('#feedbackCard .fb-item');
 ok('…and kept for developers in Settings', (await page.textContent('#feedbackCard')).includes('The MoM preview could zoom.') && /Emailed/.test(await page.textContent('#feedbackCard .fb-item')));
 await page.fill('#feedbackEmails', 'benintyaa@gmail.com\nsecond@aiesec.net'); await page.waitForSelector('#devCount');
 await page.click('#devApply'); await page.waitForSelector('#devApply', { state: 'detached' });
 ok('developers can set several feedback emails', (await page.evaluate(async () => (await (await fetch('/api/feedback')).json()).emails)).join() === 'benintyaa@gmail.com,second@aiesec.net');
-await page.click('#openFeedback'); await page.click('#feedbackClose');
+await page.click('#openFeedback'); await page.click('#feedbackLater');
 ok('the box can be closed', await page.locator('#feedbackTab').count() === 0);
-ok('the updated Apps Script knows about feedback', script.includes("data.action === 'feedback'") && script.includes('MailApp.sendEmail'));
+ok('the updated Apps Script knows about feedback', script.includes("case 'feedback'") && script.includes('MailApp.sendEmail'));
 
 ok('no page errors', errors.length === 0, errors.join(' | '));
 await browser.close(); gas.close();

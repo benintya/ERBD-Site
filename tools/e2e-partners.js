@@ -5,6 +5,15 @@ import { chromium } from '/opt/npm-tools/node_modules/playwright/index.mjs';
 import fs from 'node:fs';
 import http from 'node:http';
 
+// sign in: site password, nickname, and the Terms & Conditions (opened, statement ticked, agreed)
+async function signIn(pg, name = 'Ben', password = 'makaraerbd26') {
+  await pg.fill('#sitePassword', password);
+  if (!(await pg.getAttribute('#loginName', 'readonly'))) await pg.fill('#loginName', name);
+  if (!(await pg.isChecked('#termsAgree'))) { await pg.click('#openTerms'); await pg.check('#termsStatement'); await pg.click('#termsAccept'); }
+  await pg.click('.overlay button[type=submit]');
+}
+
+
 const BASE = process.argv[2] || 'http://localhost:3001';
 const OUT = process.argv[3] || '/tmp/e2e';
 fs.mkdirSync(OUT, { recursive: true });
@@ -26,11 +35,10 @@ const errors = []; page.on('pageerror', (e) => errors.push(e.message));
 const card = (h) => page.locator('.card', { has: page.locator(`h2:text-is("${h}")`) });
 
 await page.goto(BASE + '/');
-await page.fill('#sitePassword', 'makaraerbd26'); await page.click('.overlay button[type=submit]');
-await page.fill('#onboardName', 'Ben'); await page.click('text=Continue'); await page.waitForSelector('#profileOverlay'); await page.selectOption('#pfFunc', 'Partnership'); await page.fill('#pfLine', 'tester'); await page.fill('#pfWa', '081234567890'); await page.click('#saveProfile');
+await signIn(page, 'Ben'); await page.waitForSelector('#profileOverlay'); await page.selectOption('#pfFunc', 'Partnership'); await page.fill('#pfLine', 'tester'); await page.fill('#pfWa', '081234567890'); await page.click('#saveProfile');
 
 /* ---------- Partner Database ---------- */
-await page.click('nav >> text=Partner Database');
+await page.click('nav button[data-tab="partners"]');
 await page.waitForSelector('#logoWall');
 ok('logo wall heading with the year', (await page.textContent('#logoWall .wall-title')).trim() === `Our ${new Date().getFullYear() + 1} Partners`);
 ok('visitors can’t edit the heading', await page.locator('#editWall').count() === 0);
@@ -50,14 +58,14 @@ async function addPartner({ name, category, exclusive, noObligation, logo, darkL
     await page.evaluate(async () => {
       const blob = await (await fetch('/logo.png')).blob();
       const dt = new DataTransfer(); dt.items.add(new File([blob], 'mono.png', { type: 'image/png' }));
-      document.querySelector('.logo-slot[data-variant=mono]').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+      document.querySelector('.logo-slot[data-variant=color]').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
     });
-    await page.waitForSelector('.logo-slot[data-variant=mono] .ls-stage img');
+    await page.waitForSelector('.logo-slot[data-variant=color] .ls-stage img');
   }
   if (logo) await page.waitForSelector('.logo-slot[data-variant=color] .ls-stage img');
   await page.click('#savePartner');
 }
-await addPartner({ name: 'The Jakarta Post', category: 'Media partner', logo: true, darkLink: `${SITE}/brand/logo.png`, dropMono: true });
+await addPartner({ name: 'The Jakarta Post', category: 'Media partner', darkLink: `${SITE}/brand/logo.png`, dropMono: true });
 await page.waitForSelector('#partnerGrid');
 ok('partner card shows its logo', await page.locator('#partnerGrid .pcard[data-name="The Jakarta Post"] .pcard-logo img').count() === 1);
 ok('…and is on the wall under Media Partners', (await page.textContent('#logoWall')).includes('Media Partners') && await page.locator('#logoWall .wall-logos img[alt="The Jakarta Post"]').count() === 1);
@@ -79,11 +87,14 @@ await addPartner({ name: 'Old Media Co', category: 'Media partner', logo: true, 
 await page.waitForSelector('#partnerGrid');
 ok('ended partner is greyed out with an "Ended" chip and a Re-raise button', await page.locator('.pcard.ended[data-name="Old Media Co"] .st-ended').count() === 1
   && await page.locator('.pcard[data-name="Old Media Co"] .reraise-inline').count() === 1);
-ok('…shows its outreach (Active/Passive) and stakeholder group', (await page.textContent('.pcard[data-name="Old Media Co"] .pf-reach')) === 'Passive'
-  && (await page.textContent('.pcard[data-name="Old Media Co"] .sg-chip')).includes('NGO / Community'));
+ok('…shows its outreach (Active/Passive) and stakeholder group', (await page.textContent('.pcard[data-name="Old Media Co"] .pf-reach')) === 'Passive approach'
+  && (await page.textContent('.pcard[data-name="Old Media Co"] .sg-chip')).includes('NGO / Communities'));
 ok('card dates read like 31 Dec 2025, no type chip', (await page.textContent('.pcard[data-name="Old Media Co"] .pcard-status')).includes('Ended 31 Dec 2025')
   && await page.locator('.pcard[data-name="Old Media Co"] .chip').count() === 0);
 ok('…and is not on the logo wall', await page.locator('#logoWall img[alt="Old Media Co"]').count() === 0);
+const openFilter = async () => { if (!(await page.locator('#pFilterPanel').count())) await page.click('#pFilterBtn'); await page.waitForSelector('#pFilterPanel'); };
+ok('the filters sit behind one icon button next to Refresh (Refresh last)', await page.evaluate(() => { const b = document.querySelector('#pFilterBtn'), r = document.querySelector('#refreshPartners'); return !!b && !b.textContent.trim() && b.getBoundingClientRect().right <= r.getBoundingClientRect().left && r.parentElement.lastElementChild === r; }));
+await openFilter();
 await page.click('#statusFilter button:has-text("Inactive")');
 ok('Inactive filter shows only ended partners', (await page.locator('#partnerGrid .pcard[data-name]').count()) === 1);
 await page.click('#statusFilter button:has-text("Active")');
@@ -104,10 +115,13 @@ ok('partner cards show logos on a checkerboard (the wall stays plain)', bgImg.in
 await page.click('#openReraise');
 await page.waitForSelector('#reraisePage .rr-row[data-name="Old Media Co"]');
 ok('re-raise opens its own page (the database is hidden)', await page.locator('#partnerGrid').count() === 0 && await page.locator('#logoWall').count() === 0);
+ok('new dates start empty', (await page.locator('.rr-row[data-name="Old Media Co"] .rr-start').inputValue()) === '');
+await page.locator('.rr-row[data-name="Old Media Co"] .rr-go').click();
+ok('re-raise needs the new dates', /fill in the new start and end dates/.test(await page.textContent('#reraiseMsg')));
 await page.locator('.rr-row[data-name="Old Media Co"] .rr-start').fill('2026-12-01');
 await page.locator('.rr-row[data-name="Old Media Co"] .rr-end').fill('2027-11-30');
 await page.locator('.rr-row[data-name="Old Media Co"] .rr-go').click();
-await page.waitForSelector('#reraiseMsg');
+await page.waitForSelector('#reraiseMsg.ok');
 await page.locator('#reraisePage').screenshot({ path: `${OUT}/v184_reraise_page.png` });
 await page.goBack(); await page.waitForSelector('#partnerGrid');
 ok('the browser back button returns to the database', await page.locator('#reraisePage').count() === 0);
@@ -119,11 +133,19 @@ const wallText = await page.textContent('#logoWall');
 ok('exclusive type gets its own wall section', wallText.includes('Exclusive Booth Partner'));
 ok('"No obligation in LoA" partners stay off the wall', await page.locator('#logoWall img[alt="Bank Sponsor"]').count() === 0
   && await page.locator('#partnerGrid .pcard[data-name="Bank Sponsor"] .pf-off').count() === 1);
+await openFilter();
+await page.click('#pSort button[data-sort="za"]');
+const za = await page.locator('#partnerGrid .pcard[data-name]:not(.ended)').evaluateAll((els) => els.map((e) => e.dataset.name));
+ok('sort Z–A', za.length > 1 && za.join('|') === [...za].sort((a, b) => b.localeCompare(a, 'en', { sensitivity: 'base' })).join('|'), za.join(', '));
+await page.click('#pSort button[data-sort="az"]');
 ok('category filter', await (async () => { await page.click('.cat-filter button:has-text("Sponsors")'); const n = await page.locator('#partnerGrid .pcard[data-name]').count(); await page.click('.cat-filter button:has-text("All")'); return n === 1; })());
 
 // logo versions are kept, and a visitor can replace but not remove
 await page.click('#partnerGrid .pcard[data-name="The Jakarta Post"]');
-ok('all three logo versions saved (upload, link, drag & drop)', await page.locator('.logo-slot .ls-stage img').count() === 3);
+ok('both logo versions saved (drag & drop, link): main + all white', await page.locator('.logo-slot .ls-stage img').count() === 2
+  && /Main logo/.test(await page.textContent('#logoCard')) && /All white version/.test(await page.textContent('#logoCard')) && !/Black & white/i.test(await page.textContent('#logoCard')));
+const lcBox = await page.locator('#logoCard').boundingBox(), typeBox = await page.locator('#pCategory').boundingBox();
+ok('…the logo section sits inside “Edit {partner}”, above partner type', lcBox.y < typeBox.y && await page.locator('#partnerEditor #logoCard').count() === 1);
 ok('visitors see no "Remove logo" / "Remove partner"', await page.locator('text=Remove logo').count() === 0 && await page.locator('text=Remove partner').count() === 0);
 await page.locator('#partnerEditor').screenshot({ path: `${OUT}/v171_editor_top.png` });
 await page.locator('#logoCard').screenshot({ path: `${OUT}/v171_logos.png` });
@@ -147,12 +169,53 @@ const png3 = fs.readFileSync(`${OUT}/wall_exclusive.png`);
 ok('"… only" downloads just that panel', dl3.suggestedFilename().includes('Exclusive Booth Partner') && png3.readUInt32BE(16) === 1600, dl3.suggestedFilename());
 await page.selectOption('#wallTarget', 'all');
 ok('wall board: media | sponsors | exclusive panels', await page.locator('#wallBoard .wall-panel').count() === 2 && await page.locator('#wallBoard .col-media').count() === 1 && await page.locator('#wallBoard .col-exclusive').count() === 1);
+// v1.17: Edit wall (filters, hidden logos, spacing) and the logo tools
+await page.click('#wallMode'); await page.waitForSelector('#wallTools');
+await page.click('#wallTools .chip-pick[data-kind="exclusive"]');
+ok('Edit wall: show only some kinds (exclusive off)', await page.locator('#wallBoard .col-exclusive').count() === 0 && await page.locator('#wallBoard .col-media').count() === 1);
+await page.click('#wallTools .chip-pick[data-kind="exclusive"]');
+await page.click('#wallBoard img[alt="The Jakarta Post"]');
+ok('…click a logo to hide it (faded while editing)', await page.locator('#wallBoard img[alt="The Jakarta Post"].wl-hidden').count() === 1);
+await page.fill('#wallGapXn', '300');
+const gapPx = await page.locator('#wallBoard .wall-logos').first().evaluate((e) => parseFloat(getComputedStyle(e).columnGap));
+const boardPx = (await page.locator('#wallBoard').boundingBox()).width;
+ok('…spacing beside logos set in px (of the 2400 px wall), not capped small', Math.abs(gapPx - 300 * boardPx / 2400) < 8 && await page.inputValue('#wallGapX') === '300' && await page.getAttribute('#wallGapX', 'max') === '400', `${gapPx}px board ${boardPx} range ${await page.inputValue('#wallGapX')}`);
+await page.fill('#wallGapXn', '-120');
+const ov = await page.locator('#wallBoard .wall-logos').first().evaluate((e) => { const k = [...e.children]; return k.length > 1 ? [parseFloat(getComputedStyle(k[0]).marginRight), getComputedStyle(e).columnGap] : [-1, '0px']; });
+ok('…below 0 the logos overlap (negative margins, no gap)', ov[1] === '0px' && ov[0] < 0 && await page.getAttribute('#wallGapX', 'min') === '-200', JSON.stringify(ov));
+await page.fill('#wallGapXn', '300');
+const wbBox = await page.locator('#wallBoard').boundingBox(), wtBox = await page.locator('#wallTools').boundingBox();
+ok('…the edit tools sit below the wall, without the background remover', wtBox.y > wbBox.y + wbBox.height - 2 && await page.locator('#logoWall #ltFile').count() === 0);
+await page.screenshot({ path: `${OUT}/v1200_walledit.png`, fullPage: false, clip: await page.locator('#logoWall').boundingBox() });
+await page.click('#wallMode');
+ok('done editing: the hidden logo is off the wall, with a note', !(await page.locator('#wallBoard img[alt="The Jakarta Post"]').isVisible()) && await page.locator('#wallFilteredNote').count() === 1);
+await page.click('#wallFilteredNote button');
+ok('“Show everything” resets the view', await page.locator('#wallFilteredNote').count() === 0 && await page.locator('#wallBoard img[alt="The Jakarta Post"]').isVisible());
 await page.locator('#logoWall').screenshot({ path: `${OUT}/v172_wall.png` });
+await page.click('#partnerGrid .pcard[data-name="The Jakarta Post"]'); await page.click('#bgRemover summary');
+ok('background remover lives in the partner editor', await page.locator('#partnerEditor #bgRemover #ltFile').count() === 1 && /Background remover/.test(await page.textContent('#bgRemover summary')));
+await page.setInputFiles('#ltFile', 'tools/logo-test.png');
+await page.waitForSelector('#ltResult');
+const px = async () => page.locator('#ltResult').evaluate(async (img) => { await img.decode(); const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const x = c.getContext('2d'); x.drawImage(img, 0, 0); const at = (a, b) => [...x.getImageData(a, b, 1, 1).data]; return { w: c.width, corner: at(0, 0), ring: at(Math.round(c.width / 2), 8), hole: at(Math.round(c.width / 2), Math.round(c.height / 2)) }; });
+const r1 = await px();
+ok('logo tools: the background comes off (letters’ insides kept), edges trimmed', r1.corner[3] === 0 && r1.ring[3] === 255 && r1.ring[0] > 180 && r1.hole[3] === 255 && r1.w < 140, JSON.stringify(r1));
+await page.check('#ltInside'); await page.waitForTimeout(300);
+ok('…“also inside letters” clears enclosed background too', (await px()).hole[3] === 0);
+await page.check('#ltWhite'); await page.waitForTimeout(300);
+const r3 = await px();
+ok('…“make it all white” turns the logo white', r3.ring[0] === 255 && r3.ring[1] === 255 && r3.ring[3] === 255, JSON.stringify(r3));
+const [ltDl] = await Promise.all([page.waitForEvent('download'), page.click('#ltDownload')]);
+ok('…and downloads as a PNG', /logo-test \(no background, white\)\.png$/.test(ltDl.suggestedFilename()), ltDl.suggestedFilename());
+await page.click('#bgRemover [data-use="color"]');
+ok('…“Use as main logo” puts the result in the partner’s main logo slot', await page.locator('.logo-slot[data-variant=color] .ls-stage img[src^="blob:"]').count() === 1);
+await page.locator('#logoCard').screenshot({ path: `${OUT}/v1200_bgremover.png` });
+await page.click('text=Cancel');
 await page.locator('#partnerGrid').screenshot({ path: `${OUT}/v172_cards.png` });
 await page.screenshot({ path: `${OUT}/v171_partners.png`, fullPage: true });
 
 /* ---------- obligations start empty ---------- */
-await page.click('nav >> text=Letter of Agreement');
+await page.click('nav button[title="Letter of Agreement"]');
 const o1 = page.locator('.plist').first().locator('textarea.id').first();
 ok('First Party obligations start empty (no example text)', (await o1.inputValue()) === '' && (await o1.getAttribute('placeholder')) === 'Tulis kewajiban PIHAK PERTAMA…');
 ok('Second Party obligations start empty', (await page.locator('.plist').nth(1).locator('textarea.id').first().inputValue()) === ''
@@ -186,14 +249,14 @@ ok('…switches to Monetary and fills Rp42.500.000', await page.locator('.seg bu
 ok('platinum colour on the sizes and counts', await page.locator('.plist').first().locator('mark.tier-platinum').count() >= 6);
 await page.waitForSelector('.split-preview:visible .pv-platinum', { timeout: 10000 }).catch(() => {});
 ok('…and in the preview', await page.locator('.split-preview:visible .pv-platinum').count() >= 6);
-await page.locator('.card[data-sec=obl]').screenshot({ path: `${OUT}/v171_bd_packages.png` });
+await page.locator('.card[data-sec=obl1]').screenshot({ path: `${OUT}/v171_bd_packages.png` });
 /* ---------- proker: no logo placement ---------- */
 await page.check('#prokerCheck input'); await page.waitForTimeout(150);
 const idsP = await page.locator('.plist').first().locator('textarea.id').evaluateAll((els) => els.map((e) => e.value));
 ok('"Proker" removes every logo point from the obligations', idsP.length === ids.length - ids.filter((x) => /logo/i.test(x)).length && !idsP.some((x) => /logo/i.test(x)), `${idsP.length} of ${ids.length}`);
 ok('…keeps the package picked', await page.locator('.pkg-platinum.on').count() === 1);
 ok('…and drops the logo from the package supply', !/logo/i.test(await page.locator('.pkg-platinum .tc-meta').textContent()) && /logo/i.test(await page.locator('.pkg-bronze .tc-meta').textContent()) === false);
-await page.locator('.card[data-sec=obl]').screenshot({ path: `${OUT}/v186_proker.png` });
+await page.locator('.card[data-sec=obl1]').screenshot({ path: `${OUT}/v186_proker.png` });
 await page.uncheck('#prokerCheck input'); await page.waitForTimeout(150);
 const idsU = await page.locator('.plist').first().locator('textarea.id').evaluateAll((els) => els.map((e) => e.value));
 ok('unticking brings the logo points back', idsU.length === ids.length && idsU[0].includes('berukuran besar'), `${idsU.length}`);
@@ -207,7 +270,7 @@ const prokerRes = await page.evaluate(async () => {
 ok('a proker LoA with a logo point is refused', prokerRes.status === 400 && /proker/.test(prokerRes.body), prokerRes.body.slice(0, 120));
 
 /* ---------- step 4: Sign.com + stamp ---------- */
-ok('step 4 opens Sign.com', await page.locator('#openSignCom').count() === 1 && await page.locator('ol.steps > li').count() === 4);
+ok('step 4 opens Sign.com', await page.locator('#openSignCom').count() === 1 && await page.locator('[data-sec="number"] ol.steps > li').count() === 4);
 ok('visitors can download the stamp but not replace it', await page.locator('#downloadStamp').count() === 1 && await page.locator('#replaceStamp').count() === 0);
 const stamp0 = await page.evaluate(async () => { const r = await fetch('/api/stamp'); return { type: r.headers.get('content-type'), size: (await r.arrayBuffer()).byteLength }; });
 ok('the default stamp is a PNG', stamp0.type === 'image/png' && stamp0.size > 5000, JSON.stringify(stamp0));
@@ -220,7 +283,7 @@ ok('BD media Bronze replaces the annual points (Story 1× + network)', ids2.leng
 ok('BD media has no "Same as package" points', await page.locator('#sameAsPackage:disabled').count() === 1);
 
 /* ---------- MoM photos + preview fonts ---------- */
-await page.click('nav >> text=Minutes of Meeting');
+await page.click('nav button[title="Minutes of Meeting"]');
 await page.setInputFiles('#proof', ['tools/proof.png', 'client/public/logo.png']);
 await page.waitForFunction(() => document.querySelectorAll('.photo').length === 2);
 await page.setInputFiles('#proof', ['tools/proof.png']);
@@ -244,7 +307,7 @@ ok('cover logo sits in the top-left corner', logoPos && logoPos.top < 0.08 && lo
 await page.locator('.split-preview:visible').screenshot({ path: `${OUT}/v171_mom_cover.png` });
 
 /* ---------- developer: deletes, wall heading, package editing ---------- */
-await page.click('nav >> text=Settings');
+await page.click('nav button[title="Settings"]');
 await page.fill('#devKey', 'makaradevelop'); await page.click('#devEnter'); await page.waitForSelector('#devBadge');
 await page.waitForSelector('#packagesEditor');
 ok('floating panel offers "Exit developer mode" even with no changes', await page.locator('#devDock #devExitDock').count() === 1 && await page.locator('#devApply').count() === 0);
@@ -261,10 +324,10 @@ const tiers = await page.locator('#packagesEditor .pe-tiers tbody tr input').eva
 await storyPoint.locator('.pe-val').nth(tiers.indexOf('Gold')).locator('input').fill('3');
 await page.waitForSelector('#devCount');
 ok('the edit waits in the floating panel ("1 change made.")', /^1 change made\.$/.test(await page.textContent('#devCount')), await page.textContent('#devCount'));
-await page.click('nav >> text=Letter of Agreement');
+await page.click('nav button[title="Letter of Agreement"]');
 await page.click('.dept-er .pkg-sets button'); await page.click('#showSupply');
 ok('…and isn’t live before Apply', (await page.locator('.pkg-gold .tc-meta').textContent()).includes('2× Story'));
-await page.click('nav >> text=Settings');
+await page.click('nav button[title="Settings"]');
 await page.locator('#packagesEditor .pe-point').first().locator('.pe-val').nth(tiers.indexOf('Gold')).locator('input').fill('2');
 await page.waitForTimeout(100);
 ok('changing it back clears the panel', await page.locator('#devCount').count() === 0);
@@ -281,11 +344,11 @@ await applyAll();
 ok('"Apply" makes the package edit live', await page.locator('#devCount').count() === 0);
 
 await page.locator('#packagesEditor').screenshot({ path: `${OUT}/v171_packages_editor.png` });
-await page.click('nav >> text=Letter of Agreement');
+await page.click('nav button[title="Letter of Agreement"]');
 await page.click('.dept-er .pkg-sets button');
 ok('…and the LoA form uses it', (await page.locator('.pkg-gold .tc-meta').textContent()).includes('3× Story'));
 
-await page.click('nav >> text=Partner Database');
+await page.click('nav button[data-tab="partners"]');
 await page.click('#editWall'); await page.fill('#wallYear', '2028'); await page.click('.wall-edit button[type=submit]');
 ok('wall heading edit waits ("Not applied")', await page.locator('#logoWall .waiting-pill').count() === 1);
 await applyAll();
@@ -302,10 +365,10 @@ ok('…while others still get the old version', !(await page.evaluate(async () =
 await applyAll();
 ok('…until Apply', (await page.evaluate(async () => JSON.stringify(await (await fetch('/api/partners')).json()))).includes('Dev edit'));
 await page.click('#partnerGrid .pcard[data-name="The Jakarta Post"]');
-ok('developer sees year, Remove logo and Remove partner', await page.locator('#pYear').count() === 1 && await page.locator('text=Remove logo').count() === 3 && await page.locator('text=Remove partner').count() === 1);
-await page.locator('.logo-slot[data-variant=mono] button:text("Remove logo")').click();
-await page.waitForFunction(() => !document.querySelector('.logo-slot[data-variant=mono] .ls-stage img'));
-ok('developer removes one logo version (waiting)', await page.locator('.logo-slot .ls-stage img').count() === 2 && await page.locator('.pending-note').count() === 1);
+ok('developer sees year, Remove logo and Remove partner', await page.locator('#pYear').count() === 1 && await page.locator('text=Remove logo').count() === 2 && await page.locator('text=Remove partner').count() === 1);
+await page.locator('.logo-slot[data-variant=dark] button:text("Remove logo")').click();
+await page.waitForFunction(() => !document.querySelector('.logo-slot[data-variant=dark] .ls-stage img'));
+ok('developer removes one logo version (waiting)', await page.locator('.logo-slot .ls-stage img').count() === 1 && await page.locator('.pending-note').count() === 1);
 await page.click('text=Remove partner'); await page.waitForSelector('#partnerGrid');
 ok('removed partner is marked "Will be removed"', (await page.textContent('#partnerGrid .pcard[data-name="The Jakarta Post"] .pending-tag')).includes('Will be removed'));
 ok('panel counts both', /^2 changes made\.$/.test(await page.textContent('#devCount')));
@@ -324,7 +387,7 @@ await page.evaluate(async () => {
     coordPhone: '1', coordEmail: 'x@y.id', obl1Id: 'A', obl1En: 'A', obl2Id: 'B', obl2En: 'B', startDate: '2026-12-20', endDate: '2027-01-20' };
   await fetch('/api/loa', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-User-Nickname': 'Ben' }, body: JSON.stringify({ form }) });
 });
-await page.click('nav >> text=History'); await page.waitForSelector('#historyTable');
+await page.click('nav button[title="History"]'); await page.waitForSelector('#historyTable');
 const before = await page.locator('#historyTable tbody tr').count();
 await page.locator('#historyTable tbody tr').first().locator('button.del').click();
 ok('History delete waits (row struck through)', await page.locator('#historyTable tr.removing').count() === 1);
@@ -334,9 +397,9 @@ const gone = await page.evaluate(async () => (await (await fetch('/api/documents
 ok('…for good (not in the API either)', gone === before - 1);
 
 // developer replaces the stamp (PNG only), waiting for Apply
-await page.click('nav >> text=History');
+await page.click('nav button[title="History"]');
 ok('History has no explanation line', await page.locator('.lede').count() === 0);
-await page.click('nav >> text=Letter of Agreement');
+await page.click('nav button[title="Letter of Agreement"]');
 await page.setInputFiles('#stampFile', 'tools/proof.png');
 await page.waitForSelector('#stampCard .pending-tag');
 ok('new stamp waits in the panel', /1 change made/.test(await page.textContent('#devCount')));

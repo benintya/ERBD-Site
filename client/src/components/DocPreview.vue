@@ -1,4 +1,5 @@
 <script setup>
+import { config } from '../store.js';
 // Live preview: fills the same FGL template the server uses (docxtemplater, in the browser) and draws the
 // resulting .docx with docx-preview, so fonts, sizes, headings, tables and spacing are the real ones.
 import { ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
@@ -21,13 +22,16 @@ const props = defineProps({
 let instances = 0;
 const cls = `dx${++instances}${Math.random().toString(36).slice(2, 6)}`;
 const templates = new Map();
+// Keyed by the version in use, so a developer's new template shows up without a reload.
 const getTemplate = (name) => {
-  if (!templates.has(name)) {
-    templates.set(name, fetch(`/api/templates/${name}`, { credentials: 'same-origin' })
+  const v = config.templates?.[name] || 'builtin';
+  const key = `${name}@${v}`;
+  if (!templates.has(key)) {
+    templates.set(key, fetch(`/api/templates/${name}?v=${encodeURIComponent(v)}`, { credentials: 'same-origin' })
       .then((r) => { if (!r.ok) throw new Error(`Template ${name}: ${r.status}`); return r.arrayBuffer(); })
-      .catch((e) => { templates.delete(name); throw e; }));
+      .catch((e) => { templates.delete(key); throw e; }));
   }
-  return templates.get(name);
+  return templates.get(key);
 };
 
 const host = ref(null);   // scroll container
@@ -91,7 +95,7 @@ function previewFixups(zip) {
   zip.file('word/document.xml', xml);
 }
 const schedule = () => { clearTimeout(timer); timer = setTimeout(draw, 350); };
-watch(() => [props.template, props.photos, props.deps], schedule, { deep: true });
+watch(() => [props.template, props.photos, props.deps, config.templates?.[props.template]], schedule, { deep: true });
 
 /* scale the A4 page to the panel width */
 function fit() {

@@ -36,9 +36,33 @@ export const OBLIGATIONS_SECOND = [
     en: 'Provide a slot for the FIRST PARTY to open a booth at the main event held on [date month year].' },
 ];
 
+// Speaker LoAs: what AIESEC provides (Pasal 3) and extra things the speaker agrees to (Pasal 4).
+export const SPEAKER_FIRST = [
+  { id: 'Menyediakan Terms of Reference (ToR) acara selambat-lambatnya # (angka) hari sebelum Acara.',
+    en: 'Provide the Terms of Reference (ToR) of the event no later than # (number) days before the Event.' },
+  { id: 'Menyediakan tautan Zoom Meeting dan dukungan teknis selama Acara berlangsung.',
+    en: 'Provide the Zoom Meeting link and technical support during the Event.' },
+  { id: 'Menyediakan tempat, perlengkapan presentasi, dan konsumsi bagi PIHAK KEDUA selama Acara.',
+    en: 'Provide the venue, presentation equipment, and refreshments for THE SECOND PARTY during the Event.' },
+  { id: 'Memberikan sertifikat sebagai Narasumber kepada PIHAK KEDUA setelah Acara selesai.',
+    en: 'Give THE SECOND PARTY a certificate as a Speaker after the Event.' },
+  { id: 'Memberikan cendera mata kepada PIHAK KEDUA sebagai bentuk apresiasi.',
+    en: 'Give THE SECOND PARTY a token of appreciation.' },
+  { id: 'Mempublikasikan profil PIHAK KEDUA sebagai Narasumber melalui akun Instagram @besignificant.ui.',
+    en: "Publish THE SECOND PARTY's profile as a Speaker on the @besignificant.ui Instagram account." },
+];
+export const SPEAKER_SECOND = [
+  { id: 'PIHAK KEDUA mengirimkan materi presentasi kepada PIHAK PERTAMA selambat-lambatnya # (angka) hari sebelum Acara.',
+    en: 'THE SECOND PARTY sends the presentation material to THE FIRST PARTY no later than # (number) days before the Event.' },
+  { id: 'PIHAK KEDUA mengizinkan PIHAK PERTAMA untuk mendokumentasikan dan mempublikasikan sesi PIHAK KEDUA.',
+    en: "THE SECOND PARTY allows THE FIRST PARTY to document and publish THE SECOND PARTY's session." },
+  { id: 'PIHAK KEDUA membagikan publikasi Acara melalui akun media sosial PIHAK KEDUA.',
+    en: "THE SECOND PARTY shares the Event's publication on THE SECOND PARTY's social media accounts." },
+];
+
 export const MOM_RESULTS = [
-  { text: 'My Digital Academy will discuss more about the short term partnership with AIESEC in UI.' },
-  { text: 'Both parties agreed for further discussions and signing of LOA if deal between both parties will be floored through the WhatsApp synergy group.' },
+  { text: '{Partner} will discuss more about the short term partnership with AIESEC in UI.' },
+  { text: 'AIESEC in UI and {Partner} agreed to discuss further and to sign an LoA through the WhatsApp synergy group once the deal is settled.' },
 ];
 
 export const LOA_PURPOSES = ['Partnership', 'Media Partner', 'Community Partner', 'Speaker', 'Judge', 'Membership Partner', 'Sponsorship'];

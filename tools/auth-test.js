@@ -1,3 +1,4 @@
+import { TERMS_VERSION } from '../shared/terms.js';
 // HTTP tests for the password gate, developer key, per-session dev mode and permissions.
 // Run: node tools/auth-test.js   (uses a throwaway embedded database)
 import fs from 'node:fs/promises';
@@ -40,13 +41,14 @@ for (let i = 1; i <= 4; i++) r = await guesser('POST', '/auth/login', { password
 ok('wrong password says how many tries are left', r.status === 401 && r.json.triesLeft === 1, JSON.stringify(r.json));
 r = await guesser('POST', '/auth/login', { password: 'wrong-password' });
 ok('5th wrong try locks for 15 minutes', r.status === 429 && /15 minutes/.test(r.json.error), JSON.stringify(r.json));
-r = await guesser('POST', '/auth/login', { password: 'makaraerbd26' });
+r = await guesser('POST', '/auth/login', { password: 'makaraerbd26', name: 'Tester', terms: TERMS_VERSION });
 ok('even the right password is refused while locked', r.status === 429);
-ok('another IP is not affected', (await client('10.0.0.3')('POST', '/auth/login', { password: 'makaraerbd26' })).status === 200);
+ok('signing in without agreeing to the terms is refused', (await client('10.0.0.21')('POST', '/auth/login', { password: 'makaraerbd26' })).status === 400);
+ok('another IP is not affected', (await client('10.0.0.3')('POST', '/auth/login', { password: 'makaraerbd26', name: 'Tester', terms: TERMS_VERSION })).status === 200);
 
 // visitor
 const ben = client('10.0.0.4', 'Ben');
-r = await ben('POST', '/auth/login', { password: 'makaraerbd26' });
+r = await ben('POST', '/auth/login', { password: 'makaraerbd26', name: 'Tester', terms: TERMS_VERSION });
 ok('right password signs in as visitor, live mode', r.status === 200 && r.json.role === 'visitor' && r.json.devMode === false);
 ok('cookie is HttpOnly + SameSite', /HttpOnly/.test(r.cookieHeader) && /SameSite=Lax/.test(r.cookieHeader));
 r = await ben('GET', '/config');
@@ -57,7 +59,7 @@ ok('visitor cannot read the activity log', (await ben('GET', '/audit')).status =
 
 // shared partner database between two visitors
 const cici = client('10.0.0.5', 'Cici');
-await cici('POST', '/auth/login', { password: 'makaraerbd26' });
+await cici('POST', '/auth/login', { password: 'makaraerbd26', name: 'Tester', terms: TERMS_VERSION });
 const PROFILE = { stakeholderGroup: 'media', marketResearchDate: '2026-11-30' };
 ok('stakeholder group is required', /stakeholder group/.test((await ben('POST', '/partners', { partner: { name: 'No Group', marketResearchDate: '2026-11-30' } })).json.error));
 ok('market research date is required', /market research/.test((await ben('POST', '/partners', { partner: { name: 'No Date', stakeholderGroup: 'school' } })).json.error));
@@ -83,7 +85,7 @@ ok('visitor cannot delete partners', (await ben('DELETE', `/partners/${pid}`)).s
 
 // developer key
 const dev = client('10.0.0.6', 'Ben');
-await dev('POST', '/auth/login', { password: 'makaraerbd26' });
+await dev('POST', '/auth/login', { password: 'makaraerbd26', name: 'Tester', terms: TERMS_VERSION });
 ok('developer key needs the site password first', (await client('10.0.0.7')('POST', '/auth/developer', { key: 'makaradevelop' })).status === 401);
 r = await dev('POST', '/auth/developer', { key: 'nope' });
 ok('wrong developer key counts tries', r.status === 401 && r.json.triesLeft === 4);
@@ -108,8 +110,8 @@ r = await dev('PUT', '/auth/password', { target: 'visitor', password: 'newsitepa
 ok('developer changes the site password', r.status === 200);
 ok('other visitors are signed out', (await ben('GET', '/config')).status === 401);
 ok('the developer who changed it stays in', (await dev('GET', '/config')).json?.role === 'developer');
-ok('old password no longer works', (await client('10.0.0.8')('POST', '/auth/login', { password: 'makaraerbd26' })).status === 401);
-ok('new password works', (await client('10.0.0.9')('POST', '/auth/login', { password: 'newsitepass26' })).status === 200);
+ok('old password no longer works', (await client('10.0.0.8')('POST', '/auth/login', { password: 'makaraerbd26', name: 'Tester', terms: TERMS_VERSION })).status === 401);
+ok('new password works', (await client('10.0.0.9')('POST', '/auth/login', { password: 'newsitepass26', name: 'Tester', terms: TERMS_VERSION })).status === 200);
 r = await dev('POST', '/auth/developer/exit');
 ok('leaving developer mode returns to visitor', r.json.role === 'visitor' && (await dev('GET', '/audit')).status === 403);
 ok('logout clears the session', (await dev('POST', '/auth/logout')).status === 200 && (await dev('GET', '/config')).status === 401);

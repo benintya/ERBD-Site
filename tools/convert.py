@@ -470,6 +470,187 @@ def convert_mom():
     print('ok', out)
 
 
+# ---------- Speaker LoA (voluntary / paid) ----------
+def convert_speaker(name, paid):
+    d = docx.Document(os.path.join(SRC, name))
+    t = d.tables[0]
+
+    def cell_with(c, *subs):
+        for row in t.rows:
+            cell = row.cells[c]
+            if all(s in cell.text for s in subs):
+                return cell
+        raise AssertionError(f'cell {c} with {subs} not found')
+
+    def sub_re(p, pattern, new):
+        m = re.search(pattern, p.text)
+        assert m, f'pattern {pattern!r} not in {p.text[:120]!r}'
+        replace_in_par(p, m.group(0), new)
+
+    # --- opening ---
+    for c in (0, 1):
+        ps = cell_with(c, '[NUMBER BY FGL]').paragraphs
+        replace_in_par(ps[find(ps, 'PARTNER’S NAME')], 'PARTNER’S NAME', '{partnerNameUpper}')
+        replace_in_par(ps[find(ps, '[NUMBER BY FGL]')], '[NUMBER BY FGL]', '{number}')
+        if c == 0:
+            p = ps[find(ps, 'Pada hari [HARI, TANGGAL')]
+            sub_re(p, r'\[HARI, TANGGAL[^\]]*\],?\s*(penandatanganan\s+)?', '{signDateId} ')
+            p = ps[find(ps, 'dalam hal ini diwakili oleh')]
+            replace_in_par(p, 'Benintya Farrel Armaya', '{aiesecRep}')
+            replace_in_par(p, 'Ketua External Relations', 'Ketua {aiesecDept}')
+            p = ps[find(ps, 'Siti Nurbaya')]
+            replace_in_par(p, 'Siti Nurbaya', '{partnerName}')
+            addr = re.search(r'berkedudukan hukum di\s*(.*?), untuk selanjutnya', p.text).group(1)
+            replace_in_par(p, addr, '{partnerAddress}')
+            replace_in_par(p, 'berkedudukan hukum di', 'beralamat di')
+        else:
+            p = ps[find(ps, 'On this [DAY, DATE')]
+            sub_re(p, r'\[DAY, DATE[^\]]*\]', '{signDateEn}')
+            p = ps[find(ps, 'represented by')]
+            replace_in_par(p, 'Benintya Farrel Armaya', '{aiesecRep}')
+            replace_in_par(p, 'Local Head of External Relations', 'Local Head of {aiesecDept}')
+            p = ps[find(ps, 'Siti Nurbaya')]
+            replace_in_par(p, 'Siti Nurbaya', '{partnerName}')
+            addr = re.search(r'having its legal domicile in\s*(.*?), hereinafter', p.text).group(1)
+            replace_in_par(p, addr, '{partnerAddress}')
+            replace_in_par(p, 'having its legal domicile in', 'residing at')
+
+    # --- recitals: the event ---
+    ps = cell_with(0, 'Bahwa PIHAK KEDUA adalah seorang individu').paragraphs
+    sub_re(ps[find(ps, 'Bahwa PIHAK KEDUA adalah seorang individu')], r'(acara\s+“acara”|\[Nama Acara\])', 'acara {eventName}')
+    ps = cell_with(1, 'SECOND PARTY is an individual').paragraphs
+    sub_re(ps[find(ps, 'SECOND PARTY is an individual')], r'(“Event”|\[Event Name\])', '{eventName}')
+
+    # --- Pasal 1 & 2 ---
+    for c, nm, dt in ((0, '[NAMA ACARA]', '[TANGGAL ACARA]'), (1, '[EVENT NAME]', '[EVENT DATE]')):
+        ps = cell_with(c, dt).paragraphs
+        p = ps[find(ps, dt)]
+        replace_in_par(p, nm, '{eventName}')
+        replace_in_par(p, dt, '{eventDate%s}' % ('Id' if c == 0 else 'En'))
+    for c, nm, labels in ((0, '[NAMA ACARA]', ('Tanggal', 'Waktu', 'Tempat')), (1, '[EVENT NAME]', ('Date', 'Time', 'Location'))):
+        cell = cell_with(c, nm)
+        ps = cell.paragraphs
+        replace_in_par(ps[find(ps, nm)], nm, '{eventName}')
+        lang = 'Id' if c == 0 else 'En'
+        for lab, tag in zip(labels, ('eventDate' + lang, 'eventTime', 'eventPlace')):
+            p = ps[find(ps, lab)]
+            for r in reversed(p.runs):
+                if r.text.strip() == '':
+                    r.text = ''
+                else:
+                    break
+            append_text(p, ' {%s}' % tag)
+
+    # --- Pasal 3: what the First Party provides (+ the fee when paid) ---
+    for c, marker, extra, lang in ((0, 'FASILITAS YG PIHAK PERTAMA', '[Tambahan klausul', 'id'), (1, 'FACILITIES THAT THE FIRST PARTY', '[Additional clauses', 'en')):
+        cell = cell_with(c, marker)
+        ps = cell.paragraphs
+        delete(ps[find(ps, extra)])
+        ps = cell.paragraphs
+        p = ps[find(ps, marker)]
+        set_text(p, '{%s}' % lang)
+        wrap_loop(p, p, 'obl1')
+        if paid:
+            ps = cell.paragraphs
+            if c == 0:
+                p = ps[find(ps, 'berkewajiban untuk memberikan Pembayaran')]
+                replace_in_par(p, 'RpXX.XXX,00 (nominal dalam tulisan)', 'Rp{amount},00 ({amountWordsId})')
+            else:
+                p = ps[find(ps, 'obligated to make a payment')]
+                replace_in_par(p, 'IDR XX.XXX (amount in words)', 'IDR {amount} ({amountWordsEn})')
+
+    # --- Pasal 4: the speaker's obligations (+ extra clauses) ---
+    for c, marker, extra, lang, days in ((0, 'Partnership Survey', '[Tambahan klausul', 'id', 'XX hari'), (1, 'Partnership Survey', '[Additional clauses', 'en', 'XX days')):
+        cell = cell_with(c, marker, extra)
+        ps = cell.paragraphs
+        p = ps[find(ps, days)]
+        replace_in_par(p, days, ('{surveyId} hari' if c == 0 else '{surveyEn} days'))
+        p = ps[find(ps, extra)]
+        set_text(p, '{%s}' % lang)
+        wrap_loop(p, p, 'obl2')
+
+    # --- Pasal 5 (paid): payment ---
+    if paid:
+        ps = cell_with(0, 'PEMBAYARAN', '[BANK DETAILS]').paragraphs
+        replace_in_par(ps[find(ps, 'RpXXX.XXX,00')], 'RpXXX.XXX,00', 'Rp{amount},00')
+        bp = ps[find(ps, '[BANK DETAILS]')]
+        set_text(bp, '{bankDetailsId}')
+        bp.alignment = 0
+        ps = cell_with(1, 'PAYMENT', '[BANK DETAILS]').paragraphs
+        replace_in_par(ps[find(ps, 'IDR XXX.XXX')], 'IDR XXX.XXX', 'IDR {amount}')
+        bp = ps[find(ps, '[BANK DETAILS]')]
+        set_text(bp, '{bankDetailsEn}')
+        bp.alignment = 0
+
+    # --- Agreement period ---
+    ps = cell_with(0, 'Jangka waktu Surat Perjanjian ini berlaku').paragraphs
+    p = ps[find(ps, 'Jangka waktu Surat Perjanjian ini berlaku')]
+    replace_in_par(p, '1 (satu) tahun', '{durationId}')
+    dates = re.findall(r'\d{1,2} \w+ \d{4}', p.text)
+    replace_in_par(p, dates[0], '{startId}'); replace_in_par(p, dates[1], '{endId}')
+    ps = cell_with(1, 'is valid for a period of').paragraphs
+    p = ps[find(ps, 'is valid for a period of')]
+    replace_in_par(p, '1 (one) year', '{durationEn}')
+    dates = re.findall(r'\d{1,2}(?:st|nd|rd|th)? \w+ \d{4}', p.text)
+    replace_in_par(p, dates[0], '{startEn}'); replace_in_par(p, dates[1], '{endEn}')
+
+    # --- Coordinator ---
+    for c, labels, second, title in ((0, ('Nama', 'Jabatan', 'Telp/fax', 'Email', 'Alamat'), 'PIHAK KEDUA menunjuk', 'Ketua External Relations'),
+                                     (1, ('Name', 'Position', 'Telp/fax', 'Email', 'Address'), 'SECOND PARTY designates', 'Local Head of External Relations')):
+        cell = cell_with(c, second)
+        ps = cell.paragraphs
+        replace_in_par(ps[find(ps, 'Benintya Farrel Armaya')], 'Benintya Farrel Armaya', '{aiesecRep}')
+        p = ps[find(ps, title)]
+        replace_in_par(p, title, title.replace('External Relations', '{aiesecDept}'))
+        replace_in_par(ps[find(ps, '+62 812 2262 4750')], '+62 812 2262 4750', '{aiesecPhone}')
+        p = ps[find(ps, 'benintyaa@gmail.com')]
+        for h in list(p._p.findall(qn('w:hyperlink'))):   # the e-mail is a link: drop it, write the blank
+            p._p.remove(h)
+        for r in reversed(p.runs):
+            if r.text.strip() == '':
+                r.text = ''
+            else:
+                break
+        append_text(p, ' {aiesecEmail}')
+        i2 = find(ps, second)
+        lang = 'Id' if c == 0 else 'En'
+        for lab, tag in zip(labels, ('coordName', 'coordTitle' + lang, 'coordPhone', 'coordEmail', 'coordAddress')):
+            p = ps[find(ps, lab, start=i2 + 1)]
+            for r in reversed(p.runs):
+                if r.text.strip() == '' and r.text != '\t':
+                    r.text = ''
+                else:
+                    break
+            append_text(p, ' {%s}' % tag if not p.text.endswith(' ') else '{%s}' % tag)
+
+    # --- Signatures ---
+    st = d.tables[1]
+    for cell in (c for row in st.rows for c in row.cells):
+        for p in cell.paragraphs:
+            for old, new in (('Benintya Farrel Armaya', '{aiesecRep}'), ('Local Head of External Relations', 'Local Head of {aiesecDept}'),
+                             ('[Full Name]', '{partnerRep}'), ('[Nama Lengkap]', '{partnerRep}'), ('[Role]', '{partnerRepTitleEn}'),
+                             ('[NAMA BADAN]', '{partnerOrg}'), ('[Nama Badan]', '{partnerOrg}')):
+                if old in p.text:
+                    replace_in_par(p, old, new)
+
+    keep_table_together(st)
+    strip_highlight(d)
+    strip_comments(d)
+    fix_tag_fonts(d)
+    fix_headers(d)
+    leftover = [p.text for row in t.rows for c in row.cells for p in c.paragraphs if re.search(r'\[|XX', p.text)]
+    leftover += [p.text for row in st.rows for c in row.cells for p in c.paragraphs if '[' in p.text]
+    assert not leftover, leftover
+    out = os.path.join(OUT, 'loa_speaker_paid.docx' if paid else 'loa_speaker_vol.docx')
+    d.save(out)
+    print('ok', out)
+
+
+if os.environ.get('ONLY') == 'speaker':
+    convert_speaker('speaker_vol.docx', False)
+    convert_speaker('speaker_paid.docx', True)
+    sys.exit(0)
+
 convert_loa('loa_mon.docx', True)
 convert_loa('loa_non.docx', False)
 convert_mom()

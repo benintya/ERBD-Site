@@ -39,6 +39,32 @@ export function words(n) {
   return String(n);
 }
 
+/** Whole numbers in words, for amounts: 2500000 → "dua juta lima ratus ribu" / "two million five hundred thousand". */
+export function bigTerbilang(n) {
+  n = Math.floor(Number(n) || 0);
+  if (n === 0) return 'nol';
+  const out = [];
+  for (const [v, w] of [[1e12, 'triliun'], [1e9, 'miliar'], [1e6, 'juta']]) {
+    if (n >= v) { out.push(`${bigTerbilang(Math.floor(n / v))} ${w}`); n %= v; }
+  }
+  if (n >= 1000) { const k = Math.floor(n / 1000); out.push(k === 1 ? 'seribu' : `${terbilang(k)} ribu`); n %= 1000; }
+  if (n) out.push(terbilang(n));
+  return out.join(' ');
+}
+export function bigWords(n) {
+  n = Math.floor(Number(n) || 0);
+  if (n === 0) return 'zero';
+  const out = [];
+  for (const [v, w] of [[1e12, 'trillion'], [1e9, 'billion'], [1e6, 'million'], [1e3, 'thousand']]) {
+    if (n >= v) { out.push(`${bigWords(Math.floor(n / v))} ${w}`); n %= v; }
+  }
+  if (n) out.push(words(n));
+  return out.join(' ');
+}
+const cap1 = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+export const rupiahWordsId = (v) => `${cap1(bigTerbilang(Number(String(v ?? '').replace(/\D/g, '')) || 0))} rupiah`;
+export const rupiahWordsEn = (v) => `${cap1(bigWords(Number(String(v ?? '').replace(/\D/g, '')) || 0))} rupiah`;
+
 /** Inclusive duration written the LoA way, e.g.
  *  1 Sep–31 Oct           → "2 (dua) bulan" / "2 (two) months"
  *  1 Jan–5 Feb            → "1 (satu) bulan 6 (enam) hari" / "1 (one) month and 6 (six) days"
@@ -83,9 +109,16 @@ const t = (v) => String(v ?? '').trim();
 
 /* ---------------- LoA ---------------- */
 
+/** Speaker LoAs (voluntary or paid) vs partnership LoAs (monetary or non-monetary). */
+export const isSpeaker = (f) => f?.category === 'speaker';
+export const isPaid = (f) => (isSpeaker(f) ? f.speakerPay === 'paid' : f?.kind === 'mon');
+export const loaTemplate = (f) => (isSpeaker(f) ? (f.speakerPay === 'paid' ? 'loa_speaker_paid' : 'loa_speaker_vol') : f?.kind === 'mon' ? 'loa_monetary' : 'loa_nonmonetary');
+export const loaFilename = (f) => `${isSpeaker(f) ? '[Speaker LoA]' : '[LoA]'} AIESEC in UI x ${String(f?.partnerName ?? '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim()}.docx`;
+
 /** Applies "coordinator = representative" and address defaults. */
 export function normalizeLoa(f) {
   const v = { ...f };
+  if (isSpeaker(v)) v.partnerRep = v.partnerName; // the speaker signs for themself
   if (v.coordSame) { v.coordName = v.partnerRep; v.coordTitleId = v.partnerRepTitleId; v.coordTitleEn = v.partnerRepTitleEn; }
   if (!t(v.coordAddress)) v.coordAddress = v.partnerAddress;
   return v;
@@ -94,6 +127,12 @@ export function normalizeLoa(f) {
 /** Names of required fields that are empty. */
 export function missingLoa(f) {
   const v = normalizeLoa(f);
+  if (isSpeaker(v)) {
+    const need = ['signDate', 'partnerName', 'partnerAddress', 'partnerRepTitleId', 'partnerRepTitleEn', 'coordName', 'coordTitleId', 'coordTitleEn',
+      'coordPhone', 'coordEmail', 'eventName', 'eventDate', 'eventTime', 'eventPlace', 'surveyDays', 'obl1Id', 'obl1En', 'startDate', 'endDate'];
+    if (v.speakerPay === 'paid') need.push('amount', 'bankName', 'bankAccount', 'bankHolder');
+    return need.filter((k) => !t(v[k]));
+  }
   const need = ['signDate', 'partnerName', 'partnerAddress', 'partnerSectorId', 'partnerSectorEn', 'partnerRep', 'partnerRepTitleId',
     'partnerRepTitleEn', 'coordName', 'coordTitleId', 'coordTitleEn', 'coordPhone', 'coordEmail', 'obl1Id', 'obl1En', 'obl2Id', 'obl2En',
     'startDate', 'endDate'];
@@ -130,7 +169,7 @@ export function loaData(form, signers) {
     aiesecPhone: t(signer.phone),
     aiesecEmail: t(signer.email),
     obl1: pair(f.obl1Id, f.obl1En, 'First Party obligations'),
-    obl2: pair(f.obl2Id, f.obl2En, 'Second Party obligations'),
+    obl2: pair(f.obl2Id, f.obl2En, isSpeaker(f) ? 'Speaker’s extra obligations' : 'Second Party obligations'),
     plans: f.planFixed ? pair(f.plansId, f.plansEn, 'Cooperation plans') : [],
     startId: dateId(f.startDate), endId: dateId(f.endDate),
     startEn: dateEn(f.startDate), endEn: dateEn(f.endDate),
@@ -146,6 +185,15 @@ export function loaData(form, signers) {
     itemId: t(f.itemId), itemEn: t(f.itemEn), itemQty: t(f.itemQty), itemValue: rupiah(f.itemValue),
     handoverPlace: t(f.handoverPlace),
     deliverId: f.deliverer || 'KEDUA', deliverEn: party[f.deliverer || 'KEDUA'],
+    // speaker LoAs
+    partnerOrg: t(f.partnerOrg),
+    eventName: t(f.eventName),
+    eventDateId: /^\d{4}-\d{2}-\d{2}$/.test(f.eventDate || '') ? dateId(f.eventDate) : t(f.eventDate),
+    eventDateEn: /^\d{4}-\d{2}-\d{2}$/.test(f.eventDate || '') ? dateEn(f.eventDate) : t(f.eventDate),
+    eventTime: t(f.eventTime), eventPlace: t(f.eventPlace),
+    surveyId: `${Number(f.surveyDays) || 0} (${terbilang(Number(f.surveyDays) || 0) || 'nol'})`,
+    surveyEn: `${Number(f.surveyDays) || 0} (${words(Number(f.surveyDays) || 0)})`,
+    amountWordsId: rupiahWordsId(f.amount), amountWordsEn: rupiahWordsEn(f.amount),
   };
 }
 
@@ -205,13 +253,45 @@ export function cleanFunctionals(list) {
   return out.length ? { functionals: out } : { error: 'Keep at least one functional.' };
 }
 
-/** Answers for FGL's Letter Number Request form. */
+/** Answers for FGL's Letter Number Request form (all of its pages: the pre-filled link fills every page, the
+ *  requester still presses Next and Submit). */
+/** Rupiah amounts written in the obligations (e.g. "senilai Rp1.500.000"), added up. */
+export function amountInPoints(...texts) {
+  let sum = 0;
+  for (const m of texts.join('\n').matchAll(/(?:Rp|IDR)\s?([\d.]+)(?:,\d{2})?/gi)) sum += Number(m[1].replace(/\./g, '')) || 0;
+  return sum;
+}
+/** The amount FGL's form asks about: Pasal 5 (monetary / paid speaker), else what Pasal 2 and 3 mention, else 0. */
+export function loaAmount(f) {
+  const v = f || {};
+  if (isSpeaker(v)) return v.speakerPay === 'paid' ? Number(String(v.amount || '').replace(/\D/g, '')) || 0 : amountInPoints(v.obl1Id, v.obl1En, v.obl2Id, v.obl2En);
+  if (v.kind === 'mon') return Number(String((v.monetaryKind === 'inkind' ? v.itemValue : v.amount) || '').replace(/\D/g, '')) || 0;
+  return amountInPoints(v.obl1Id, v.obl1En, v.obl2Id, v.obl2En);
+}
+export const rupiahText = (n) => `Rp${rupiah(String(Math.max(0, Math.round(Number(n) || 0))))},00`;
+
+/** Answers for FGL's Letter Number Request form (all of its pages: the pre-filled link fills every page, the
+ *  requester still presses Next and Submit). */
 export function numberRequest(f, user) {
+  const v = normalizeLoa(f);
+  const lines = (a) => String(a || '').split(/\n+/).map((x) => x.replace(/^\s*(\d+[.)]|[-•*])\s*/, '').trim()).filter(Boolean).join('; ');
+  const speaker = isSpeaker(v);
+  const purpose = speaker ? `LoA - Speaker (${v.speakerPay === 'paid' ? 'Monetary' : 'Non-Monetary'})` : `LoA - ${t(f.loaPurpose) || 'Partnership'} (${f.kind === 'mon' ? 'Monetary' : 'Non-Monetary'})`;
+  const gained = speaker ? [`Speaking session at ${t(v.eventName) || 'the event'}${t(v.eventPlace) ? ` (${t(v.eventPlace)})` : ''}`, lines(v.obl2En || v.obl2Id)].filter(Boolean).join('; ') : lines(v.obl2En || v.obl2Id);
+  const given = speaker ? [lines(v.obl1En || v.obl1Id), v.speakerPay === 'paid' && t(v.amount) ? `Speaker fee of ${rupiahText(loaAmount(v))}` : ''].filter(Boolean).join('; ') : lines(v.obl1En || v.obl1Id);
+  const when = speaker && /^\d{4}-\d{2}-\d{2}$/.test(v.eventDate || '') ? v.eventDate : t(v.startDate);
   return {
     'Full Name': user.name || '', 'Contact (Line/Whatsapp)': user.contact || contactText(user), Department: user.dept || '',
     Functional: user.func || '', 'Type of Letters': 'LoA/Agreement',
-    'Second Party/Recipient': `${t(f.partnerRep) || '…'}, ${t(f.partnerName) || '…'}`,
-    'Purpose/Type of Letter': `LoA - ${t(f.loaPurpose) || 'Partnership'} (${f.kind === 'mon' ? 'Monetary' : 'Non-Monetary'})`,
+    'Second Party/Recipient': t(f.partnerName) || '…', // the partner's legal name, or the speaker
+    'Purpose/Type of Letter': purpose,
+    // the form's next page
+    'Benefits gained for AIESEC in UI': gained || '…', // what the partner gives us
+    'When will AIESEC in UI receive the benefit?': when,
+    'Benefits for the Second Party': given || '…', // what we give the partner
+    'When will AIESEC in UI give the benefit?': when,
+    'Amount of money involved (if any)': rupiahText(loaAmount(v)),
+    'Do you need consultation for the contents of this documents?': 'No',
   };
 }
 
@@ -229,13 +309,29 @@ export function rank(role) {
 
 export function missingMom(f) {
   const need = ['meetingName', 'date', 'start', 'end', 'results', ...(f.mode === 'virtual' ? ['platform', 'link'] : ['building'])];
-  return need.filter((k) => !t(f[k]));
+  const out = need.filter((k) => !t(f[k]));
+  if (/\[Partner\]/i.test(t(f.results)) && !out.includes('results')) out.push('results'); // an example still waiting for the partner's name
+  const people = (f.attendees || []).map((a, i) => ({ ...a, chair: a.chair || i === f.chairIdx, noteTaker: a.noteTaker || i === f.noteIdx })).filter((a) => t(a.name));
+  if (people.some((a) => !t(a.role))) out.push('attendeeRoles');
+  if (people.length && !people.some((a) => a.chair && !a.external)) out.push('presenter');
+  if (people.length && !people.some((a) => a.noteTaker)) out.push('noteTaker');
+  if (people.some((a) => a.chair && a.noteTaker)) out.push('presenterNote');
+  return out;
 }
+/** What each missing MoM key means, for messages. */
+export const MOM_MISSING_TEXT = {
+  attendeeRoles: 'Every attendee needs a full role.', presenter: 'Mark who the presenter is.', noteTaker: 'Mark who the note taker is.',
+  presenterNote: 'The presenter may not have the same role of a note taker.', results: 'Fill in the conclusions (replace any “[Partner]”).',
+};
+export const DEFAULT_MOM_ROLES = ['Local Committee President',
+  ...['External Relations', 'Business Development', 'Finance, Governance, and Legality', 'Talent Management', 'Marketing', 'Engagement with AIESEC',
+    'Incoming Global Exchange', 'Outgoing Global Talent', 'Outgoing Global Volunteer'].map((d) => `Local Committee Vice President of ${d}`),
+  'Legal and Risk Manager', 'Team Leader of ', 'Team Member of '];
 
 export function momData(f) {
   // FGL: the meeting name goes WITHOUT "Minutes of Meeting" (the cover already says it).
   let name = t(f.meetingName).replace(/\s*[-–|:]?\s*(minutes of meeting|mom)\s*$/i, '').trim();
-  if (!/meeting$/i.test(name)) name += ' Meeting';
+  if (!/\b(meeting|briefing|session|call|visit|gathering|interview)\b/i.test(name)) name += ' Meeting';
   const extra = titleLines(name) - 1; // each extra title line replaces one 26pt blank line on the cover
   const people = (f.attendees || []).filter((a) => t(a.name));
   if (!people.length) throw new Error('Add at least one attendee');

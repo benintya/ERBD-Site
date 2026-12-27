@@ -73,7 +73,7 @@ export const ERBD_VISIT = {
     ],
     wall: [
       'The logo wall shows the partners of the year in its heading (developers set the heading and the year; new partners get that year automatically).',
-      'Download PNG: choose the logo style (colour, dark-mode, black & white) and the background (white, dark, transparent) to match the poster, and whether to include the titles.',
+      'Download PNG: choose the logo style (colour or all white) and the background (white, dark, transparent) to match the poster, and whether to include the titles.',
     ],
   },
   mom: {

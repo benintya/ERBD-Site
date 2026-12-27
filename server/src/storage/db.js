@@ -5,6 +5,7 @@
 //   query(sql, params) -> Promise<{ rows, rowCount }>
 //   tx(fn)             -> runs fn(q) in a transaction, where q(sql, params) -> rows
 import { withDefaults, applyPatch } from './defaults.js';
+import { emptyProfile } from '../../../shared/partners.js';
 
 export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS app_user (
@@ -114,6 +115,7 @@ CREATE TABLE IF NOT EXISTS audit_log (
   at         TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS audit_log_at_idx ON audit_log (at DESC);
+CREATE INDEX IF NOT EXISTS audit_log_entity_idx ON audit_log (entity, entity_id);
 
 -- v1.7.1: partner categories and logos
 ALTER TABLE partner ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT '';
@@ -126,6 +128,8 @@ ALTER TABLE partner ADD COLUMN IF NOT EXISTS market_research_date TEXT NOT NULL 
 ALTER TABLE partner ADD COLUMN IF NOT EXISTS contract_start TEXT NOT NULL DEFAULT '';
 ALTER TABLE partner ADD COLUMN IF NOT EXISTS contract_end TEXT NOT NULL DEFAULT '';
 ALTER TABLE partner ADD COLUMN IF NOT EXISTS outreach TEXT NOT NULL DEFAULT '';
+ALTER TABLE partner ADD COLUMN IF NOT EXISTS profile JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE partner ADD COLUMN IF NOT EXISTS essm JSONB NOT NULL DEFAULT '{}'::jsonb;
 CREATE TABLE IF NOT EXISTS feedback (
   id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   text        TEXT NOT NULL,
@@ -135,6 +139,7 @@ CREATE TABLE IF NOT EXISTS feedback (
   email_status TEXT NOT NULL DEFAULT 'pending',
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE feedback ADD COLUMN IF NOT EXISTS rating INT;
 CREATE TABLE IF NOT EXISTS app_asset (
   name       TEXT PRIMARY KEY,
   mime       TEXT NOT NULL,
@@ -182,6 +187,8 @@ const EXTRA_COLS = { stakeholderGroup: 'stakeholder_group', marketResearchDate: 
 const CONTACT_COLS = { role: 'role', name: 'name', gender: 'gender', titleId: 'title_id', titleEn: 'title_en', phone: 'phone',
   email: 'email', officeAddress: 'office_address' };
 
+const PROFILE_KEYS = Object.keys(emptyProfile());
+const pickProfile = (o) => Object.fromEntries(PROFILE_KEYS.filter((k) => o && o[k] !== undefined).map((k) => [k, o[k]]));
 function rowToPartner(r, contacts = [], logos = []) {
   const p = { id: r.id };
   for (const [k, col] of Object.entries(PARTNER_COLS)) p[k] = r[col];
@@ -189,6 +196,7 @@ function rowToPartner(r, contacts = [], logos = []) {
     ...p, version: r.version,
     ...Object.fromEntries(Object.entries(EXTRA_COLS).map(([k, col]) => [k, r[col] || ''])),
     category: r.category || '', exclusiveType: r.exclusive_type || '', noLogoObligation: !!r.no_logo_obligation, year: r.year ?? null,
+    ...emptyProfile(), ...pickProfile(r.profile), essm: r.essm || {},
     logos: Object.fromEntries(logos.map((l) => [l.variant, { v: new Date(l.updated_at).getTime(), w: l.width, h: l.height }])), createdAt: iso(r.created_at), updatedAt: iso(r.updated_at), deletedAt: iso(r.deleted_at),
     createdBy: r.created_by_name || null, updatedBy: r.updated_by_name || null,
     contacts: contacts.map((c) => { const o = { id: c.id }; for (const [k, col] of Object.entries(CONTACT_COLS)) o[k] = c[col]; return o; }),
@@ -196,7 +204,7 @@ function rowToPartner(r, contacts = [], logos = []) {
 }
 function rowToDocument(r) {
   return {
-    id: r.id, kind: r.kind, type: KIND_LABEL[r.kind], stage: r.status, title: r.title, number: r.letter_number || '',
+    id: r.id, kind: r.kind, type: /^Speaker \((Paid|Voluntary)\)$/.test(r.purpose || '') ? `Speaker LoA (${r.purpose.slice(9, -1)})` : KIND_LABEL[r.kind], stage: r.status, title: r.title, number: r.letter_number || '',
     purpose: r.purpose || '', signer: r.signer_dept || '', partnerId: r.partner_id, pic: r.pic_nickname, dept: r.dept || '',
     filename: r.filename, size: r.size, dev: r.is_dev, createdAt: iso(r.created_at),
   };
@@ -204,8 +212,8 @@ function rowToDocument(r) {
 /** Fields that differ between two partners (contacts compared as a whole). */
 function partnerDiff(a, b) {
   const d = {};
-  for (const k of [...Object.keys(PARTNER_COLS), ...Object.keys(EXTRA_COLS), 'category', 'exclusiveType', 'noLogoObligation', 'year']) {
-    if ((a?.[k] ?? '') !== (b?.[k] ?? '')) d[k] = [a?.[k] ?? '', b?.[k] ?? ''];
+  for (const k of [...Object.keys(PARTNER_COLS), ...Object.keys(EXTRA_COLS), 'category', 'exclusiveType', 'noLogoObligation', 'year', ...PROFILE_KEYS]) {
+    if (JSON.stringify(a?.[k] ?? '') !== JSON.stringify(b?.[k] ?? '')) d[k] = [a?.[k] ?? '', b?.[k] ?? ''];
   }
   const sig = (p) => JSON.stringify((p?.contacts || []).map((c) => Object.keys(CONTACT_COLS).map((k) => c[k] || '')));
   if (sig(a) !== sig(b)) d.contacts = [(a?.contacts || []).map((c) => c.name), (b?.contacts || []).map((c) => c.name)];
@@ -317,11 +325,11 @@ export function createStore(db, { kind = 'postgres', persistent = true } = {}) {
         const dup = await t('SELECT id FROM partner WHERE lower(name) = lower($1) AND deleted_at IS NULL', [p.name]);
         if (dup[0]) throw new Conflict(`"${p.name}" is already in the partner database.`, { existingId: dup[0].id });
         const rows = await t(`INSERT INTO partner (name, address, postal_code, sector_id, sector_en, bank_name, bank_account, bank_holder, notes, created_by, updated_by,
-            category, exclusive_type, no_logo_obligation, year, stakeholder_group, market_research_date, contract_start, contract_end, outreach)
-          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id`,
+            category, exclusive_type, no_logo_obligation, year, stakeholder_group, market_research_date, contract_start, contract_end, outreach, profile)
+          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING id`,
         [p.name, p.address || '', p.postalCode || '', p.sectorId || '', p.sectorEn || '', p.bankName || '', p.bankAccount || '', p.bankHolder || '', p.notes || '', actor?.id || null,
           p.category || '', p.exclusiveType || '', !!p.noLogoObligation, p.year ?? null,
-          ...Object.keys(EXTRA_COLS).map((k) => p[k] || '')]);
+          ...Object.keys(EXTRA_COLS).map((k) => p[k] || ''), jsonForDb({ ...emptyProfile(), ...pickProfile(p) })]);
         const id = rows[0].id;
         await writeContacts(t, id, p.contacts || []);
         await auditWith(t, actor, 'partner.create', 'partner', id, `Added ${p.name}`);
@@ -345,11 +353,12 @@ export function createStore(db, { kind = 'postgres', persistent = true } = {}) {
         await t(`UPDATE partner SET name=$2, address=$3, postal_code=$4, sector_id=$5, sector_en=$6, bank_name=$7, bank_account=$8,
           bank_holder=$9, notes=$10, updated_by=$11, updated_at=now(), version = version + 1,
           category=$12, exclusive_type=$13, no_logo_obligation=$14, year=$15,
-          stakeholder_group=$16, market_research_date=$17, contract_start=$18, contract_end=$19, outreach=$20 WHERE id = $1`,
+          stakeholder_group=$16, market_research_date=$17, contract_start=$18, contract_end=$19, outreach=$20, profile=$21 WHERE id = $1`,
         [id, p.name, p.address || '', p.postalCode || '', p.sectorId || '', p.sectorEn || '', p.bankName || '', p.bankAccount || '', p.bankHolder || '', p.notes || '', actor?.id || null,
           p.category ?? before.category, p.exclusiveType ?? before.exclusiveType, p.noLogoObligation ?? before.noLogoObligation,
           p.year === undefined ? before.year : p.year,
-          ...Object.keys(EXTRA_COLS).map((k) => (p[k] === undefined ? before[k] : p[k]) || '')]);
+          ...Object.keys(EXTRA_COLS).map((k) => (p[k] === undefined ? before[k] : p[k]) || ''),
+          jsonForDb({ ...pickProfile(before), ...pickProfile(p) })]);
         await writeContacts(t, id, p.contacts || []);
         const after = await getPartnerWith(t, id);
         const diff = partnerDiff(before, after);
@@ -383,13 +392,20 @@ export function createStore(db, { kind = 'postgres', persistent = true } = {}) {
       return tx(async (t) => {
         const before = await getPartnerWith(t, id);
         if (!before || before.deletedAt) return null;
-        await t(`UPDATE partner SET contract_start = $2, contract_end = $3, updated_by = $4, updated_at = now(), version = version + 1 WHERE id = $1`,
-          [id, start, end, actor?.id || null]);
+        // ESSM: the new period is a "Re-raise" sale, written in the month it starts
+        const essm = { ...(before.essm || {}), reraised: [...new Set([...(before.essm?.reraised || []), start])] };
+        await t(`UPDATE partner SET contract_start = $2, contract_end = $3, updated_by = $4, updated_at = now(), version = version + 1, essm = $5 WHERE id = $1`,
+          [id, start, end, actor?.id || null, jsonForDb(essm)]);
         await auditWith(t, actor, 'partner.reraise', 'partner', id,
           `Re-raised ${before.name}: ${start} to ${end}${before.contractEnd ? ` (previous contract ended ${before.contractEnd})` : ''}`,
           { contractStart: [before.contractStart, start], contractEnd: [before.contractEnd, end] });
         return getPartnerWith(t, id);
       });
+    },
+
+    /** ESSM bookkeeping (server-managed): rows written per contract period, re-raises, and name confirmations. */
+    async setEssm(id, essm) {
+      await q('UPDATE partner SET essm = $2 WHERE id = $1', [id, jsonForDb(essm)]);
     },
 
     /** Permanently delete a partner (developers). Its documents stay in History, unlinked. */
@@ -407,6 +423,7 @@ export function createStore(db, { kind = 'postgres', persistent = true } = {}) {
       const r = (await q('SELECT mime, data, updated_at FROM app_asset WHERE name = $1', [name]))[0];
       return r ? { mime: r.mime, bytes: Buffer.from(r.data), updatedAt: iso(r.updated_at) } : null;
     },
+    async deleteAsset(name) { await q('DELETE FROM app_asset WHERE name = $1', [name]); },
     async deleteAssetsExcept(prefix, keep) {
       const rows = await q('SELECT name FROM app_asset WHERE name LIKE $1', [`${prefix}%`]);
       for (const r of rows) if (!keep.has(r.name)) await q('DELETE FROM app_asset WHERE name = $1', [r.name]);
@@ -452,7 +469,7 @@ export function createStore(db, { kind = 'postgres', persistent = true } = {}) {
     /** After an LoA: create the partner, or fill in what the LoA says about an existing one. Returns the partner id. */
     async savePartnerFromLoa(p, actor, year = null) {
       const existing = (await q('SELECT id FROM partner WHERE lower(name) = lower($1) AND deleted_at IS NULL', [p.name]))[0];
-      if (!existing) return (await store.createPartner({ ...p, category: p.category || '', year }, actor)).id;
+      if (!existing) return (await store.createPartner({ ...p, category: p.category || '', year, picAiesec: p.picAiesec || (actor?.name && actor.name !== 'Unknown' ? actor.name : '') }, actor)).id;
       const cur = await store.getPartner(existing.id);
       const merged = { ...cur };
       for (const k of [...Object.keys(PARTNER_COLS), 'contractStart', 'contractEnd']) if (p[k]) merged[k] = p[k];
@@ -528,17 +545,24 @@ export function createStore(db, { kind = 'postgres', persistent = true } = {}) {
     audit: (actor, action, entity, entityId, summary, diff) => auditWith(q, actor, action, entity, entityId, summary, diff),
     /* ----- feedback ----- */
     async addFeedback(f) {
-      return (await q('INSERT INTO feedback (text, by_name, functional, ip_hash) VALUES ($1,$2,$3,$4) RETURNING id', [f.text, f.name, f.functional, f.ipHash]))[0].id;
+      return (await q('INSERT INTO feedback (text, rating, by_name, functional, ip_hash) VALUES ($1,$2,$3,$4,$5) RETURNING id', [f.text, f.rating ?? null, f.name, f.functional, f.ipHash]))[0].id;
     },
     async recentFeedbackCount(ipHash) {
       return Number((await q("SELECT count(*)::int AS n FROM feedback WHERE ip_hash = $1 AND created_at > now() - interval '1 hour'", [ipHash]))[0].n);
     },
     async setFeedbackStatus(id, status) { await q('UPDATE feedback SET email_status = $2 WHERE id = $1', [id, String(status).slice(0, 300)]); },
     async listFeedback(limit = 200) {
-      const rows = await q('SELECT id, text, by_name, functional, email_status, created_at FROM feedback ORDER BY created_at DESC LIMIT $1', [limit]);
-      return rows.map((r) => ({ id: r.id, text: r.text, name: r.by_name, functional: r.functional, emailStatus: r.email_status, createdAt: iso(r.created_at) }));
+      const rows = await q('SELECT id, text, rating, by_name, functional, email_status, created_at FROM feedback ORDER BY created_at DESC LIMIT $1', [limit]);
+      return rows.map((r) => ({ id: r.id, text: r.text, rating: r.rating ?? null, name: r.by_name, functional: r.functional, emailStatus: r.email_status, createdAt: iso(r.created_at) }));
     },
 
+    /** One partner's changes, newest first: who, when, what (field names; values stay out). */
+    async partnerHistory(id, limit = 50) {
+      const rows = await q(`SELECT id, actor_name, role, action, summary, diff, at FROM audit_log
+        WHERE entity = 'partner' AND entity_id = $1 ORDER BY at DESC, id DESC LIMIT $2`, [String(id), Math.min(200, limit)]);
+      return rows.map((r) => ({ id: Number(r.id), actor: r.actor_name, dev: r.role === 'developer', action: r.action,
+        fields: r.diff && typeof r.diff === 'object' ? Object.keys(typeof r.diff === 'string' ? JSON.parse(r.diff) : r.diff) : [], summary: r.summary, at: iso(r.at) }));
+    },
     async listAudit(limit = 100) {
       const rows = await q('SELECT id, actor_name, role, action, entity, entity_id, summary, at FROM audit_log ORDER BY at DESC, id DESC LIMIT $1', [Math.min(500, limit)]);
       return rows.map((r) => ({ id: Number(r.id), actor: r.actor_name, role: r.role, action: r.action, entity: r.entity, entityId: r.entity_id, summary: r.summary, at: iso(r.at) }));

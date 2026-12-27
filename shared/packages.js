@@ -37,7 +37,9 @@ export const DEFAULT_PACKAGES = {
           mirrorEn: "The SECOND PARTY shares information about the FIRST PARTY's events through the SECOND PARTY's internal communication channels (groups/broadcasts) at most {n} times per month, starting from {month} until the end of the cooperation period." },
         { key: 'logo', label: 'Logo', type: 'check', values: t3(ER_TIERS, true, true, true),
           id: 'Mencantumkan logo PIHAK KEDUA pada daftar media partner dalam publikasi acara PIHAK PERTAMA.',
-          en: "Place the SECOND PARTY's logo on the media partner list in the FIRST PARTY's event publications." },
+          en: "Place the SECOND PARTY's logo on the media partner list in the FIRST PARTY's event publications.",
+          mirrorId: 'PIHAK KEDUA mencantumkan logo PIHAK PERTAMA pada daftar media partner dalam publikasi acara PIHAK KEDUA.',
+          mirrorEn: "The SECOND PARTY places the FIRST PARTY's logo on the media partner list in the SECOND PARTY's event publications." },
       ],
     },
     {
@@ -245,6 +247,18 @@ export function tierSummary(set, tierId) {
 }
 
 /* ---------------- validation (server) ---------------- */
+/** Packages saved before a built-in point got its "Same as package" text: add it (only where the point text is unchanged). */
+export function withDefaultMirrors(pk) {
+  if (!pk?.sets) return pk;
+  return { ...pk, sets: pk.sets.map((set) => {
+    const def = DEFAULT_PACKAGES.sets.find((d) => d.id === set.id);
+    if (!def) return set;
+    return { ...set, points: set.points.map((p) => {
+      const d = def.points.find((x) => x.key === p.key);
+      return !p.mirrorId && d?.mirrorId && d.id === p.id && d.en === p.en ? { ...p, mirrorId: d.mirrorId, mirrorEn: d.mirrorEn } : p;
+    }) };
+  }) };
+}
 export function cleanPackages(input) {
   const s = (v, max = 600) => String(v ?? '').trim().slice(0, max);
   const sets = Array.isArray(input?.sets) ? input.sets.slice(0, 12) : null;

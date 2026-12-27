@@ -54,7 +54,8 @@ function pack(imgs, w, h, gap) {
  * Draw the wall as a PNG. sections: from wallSections (all, or just one for "… only").
  * style: 'color' | 'dark' | 'mono'; background: 'white' | 'dark' | 'transparent'.
  */
-export async function renderWall({ sections, title, style, background, headings }) {
+export const POSTER_CM = 42; // spacing in cm is measured on an A3 landscape poster (42 cm wide) of the whole wall
+export async function renderWall({ sections, title, style, background, headings, gapX = null, gapY = null }) {
   const single = sections.length === 1;
   const W = single ? 1600 : 2400, PAD = 80, GAP = 36, PANEL_PAD = 44, TITLE_H = headings ? 86 : 0;
   const darkBg = background === 'dark' || (background === 'transparent' && style === 'dark');
@@ -90,9 +91,11 @@ export async function renderWall({ sections, title, style, background, headings 
       const small = compact && p.kind === 'exclusive';
       p.small = small;
       const h = single ? LOGO_H[p.kind] * 1.25 : small ? Math.max(48, Math.round(LOGO_H.exclusive * 2 / excl.length)) : LOGO_H[p.kind];
-      p.logoGap = Math.round(h * 0.38);
+      // spacing in px of the whole wall (2400 px wide); a single panel uses the same px
+      p.logoGap = gapX == null ? Math.round(h * 0.38) : Math.round(gapX);
+      p.rowGap = gapY == null ? Math.round(h * 0.38) : Math.round(gapY);
       p.rows = pack(p.imgs, c.w - (small ? 48 : PANEL_PAD * 2), h, p.logoGap);
-      p.contentH = p.rows.reduce((a, r) => a + Math.max(...r.items.map((i) => i.h)), 0) + p.logoGap * (p.rows.length - 1);
+      p.contentH = p.rows.reduce((a, r) => a + Math.max(...r.items.map((i) => i.h)), 0) + p.rowGap * (p.rows.length - 1);
       p.pad = small ? 24 : PANEL_PAD; p.titleH = headings ? (small ? 52 : TITLE_H) : 0;
       p.natural = p.pad * 2 + p.titleH + p.contentH;
     }
@@ -138,7 +141,7 @@ export async function renderWall({ sections, title, style, background, headings 
           ctx.filter = 'none';
           lx += it.w + p.logoGap;
         }
-        cy += rh + p.logoGap;
+        cy += rh + p.rowGap;
       }
       y += p.h + GAP;
     }
