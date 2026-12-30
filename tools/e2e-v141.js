@@ -24,8 +24,14 @@ ok('IG Story: the link to the content is required', checkContentRequest(q, '2098
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
 const errors = [];
 async function fresh(w = 1440) { const c = await browser.newContext({ viewport: { width: w, height: 950 } }); await c.addInitScript(() => { try { sessionStorage.setItem('erbd.feedbackShown', '1'); } catch {} }); const p = await c.newPage(); p.on('dialog', (d) => d.accept()); p.on('pageerror', (e) => errors.push(e.message)); return [c, p]; }
+// press Enter/Next; if the Terms & Conditions open (the step after a right key), agree to them
+async function enter(p) {
+  await p.click('.overlay button[type=submit]');
+  await p.waitForFunction(() => document.querySelector('#termsDialog') || document.querySelector('#loginError') || !document.querySelector('.overlay form #termsNext'), null, { timeout: 20000 });
+  if (await p.locator('#termsDialog').count()) { p.__hello = await p.textContent('#termsDialog'); if (await p.locator('#termsName').count()) await p.fill('#termsName', p.__nick || 'Ben'); await p.check('#termsStatement'); await p.click('#termsAccept'); }
+}
 async function agree(p, nick) {
-  await p.click('#termsAgree'); if (await p.locator('#termsName').count()) await p.fill('#termsName', nick); await p.check('#termsStatement'); await p.click('#termsAccept');
+  p.__nick = nick; // the terms now come after the key (see enter())
 }
 async function profile(p) { if (await p.locator('#profileOverlay').count() || await p.waitForSelector('#profileOverlay', { timeout: 3000 }).catch(() => null)) { if (await p.locator('#pfFunc').count()) { await p.selectOption('#pfFunc', 'Partnership'); await p.fill('#pfLine', 'benfarrel'); await p.fill('#pfWa', '081234567890'); await p.click('#saveProfile'); } } }
 const api = (p, path, body, method) => p.evaluate(async ([pa, b, m]) => { const r = await fetch(`/api${pa}`, { method: m || (b ? 'POST' : 'GET'), headers: { 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined }); return { status: r.status, body: await r.json().catch(() => ({})) }; }, [path, body, method]);
@@ -33,7 +39,7 @@ const api = (p, path, body, method) => p.evaluate(async ([pa, b, m]) => { const 
 /* ---------- a developer, with the site password (keys off) ---------- */
 const [ctx, page] = await fresh();
 await page.goto(BASE + '/');
-await page.fill('#sitePassword', 'makaraerbd26'); await page.fill('#loginName', 'Ben'); await agree(page, 'Ben'); await page.click('.overlay button[type=submit]');
+await page.fill('#sitePassword', 'makaraerbd26'); await page.fill('#loginName', 'Ben'); await agree(page, 'Ben'); await enter(page);
 await profile(page); await page.waitForSelector('nav');
 await page.click('nav button[title="Settings"]'); await page.fill('#devKey', 'makaradevelop'); await page.click('#devEnter'); await page.waitForSelector('#membersCard');
 // developer mode off, so things happen for real
@@ -64,7 +70,8 @@ ok('sign-in asks for your key only (no site password, no nickname, no PIN)', awa
 ok('…a password manager can save it (a username + a password field)', await p2.getAttribute('#loginKey', 'autocomplete') === 'current-password' && await p2.locator('.overlay input[autocomplete="username"]').count() === 1);
 const [c3, p3] = await fresh();
 await p3.goto(BASE + '/'); await p3.waitForSelector('#loginKey'); await agree(p3, 'Tata');
-await p3.fill('#loginKey', tataKey.toLowerCase().replace(/-/g, ' ')); await p3.click('.overlay button[type=submit]');
+await p3.fill('#loginKey', tataKey.toLowerCase().replace(/-/g, ' ')); await enter(p3);
+ok('right key: the Terms & Conditions open already signed with her nickname', /Hi Tata/.test(p3.__hello || '') && /I, Tata, hereby agree/.test(p3.__hello || ''));
 const signedIn = await p3.waitForSelector('#loginKey', { state: 'detached', timeout: 8000 }).then(() => true).catch(() => false);
 ok('the right key signs Tata in (dashes, spaces and small letters don’t matter)', signedIn);
 let me3 = signedIn ? (await api(p3, '/auth/me')).body : null;
@@ -105,7 +112,7 @@ ok('…the 3rd wrong key locks this device for 15 minutes (even the right key wa
 ok('themes: a developer turns occasion themes off for everyone', (await api(page, '/themes-off', { off: true }, 'PUT')).body.off === true);
 await api(page, '/members/switch', { on: false }, 'PUT'); // back to the site password for the rest
 const [c5, p5] = await fresh();
-await p5.goto(BASE + '/'); await p5.fill('#sitePassword', 'makaraerbd26'); await p5.fill('#loginName', 'Nadya'); await agree(p5, 'Nadya'); await p5.click('.overlay button[type=submit]');
+await p5.goto(BASE + '/'); await p5.fill('#sitePassword', 'makaraerbd26'); await p5.fill('#loginName', 'Nadya'); await agree(p5, 'Nadya'); await enter(p5);
 await profile(p5); await p5.waitForSelector('nav');
 const cfg5 = (await api(p5, '/config')).body;
 ok('…someone who never chose sees no occasion theme', cfg5.themesOff === true && !/\bocc\b/.test(await p5.getAttribute('#app > header', 'class')));

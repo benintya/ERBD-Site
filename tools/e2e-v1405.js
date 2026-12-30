@@ -45,7 +45,7 @@ const errors = []; page.on('pageerror', (e) => errors.push(e.message));
 async function login(p, name) {
   await p.goto(BASE + '/');
   await p.fill('#sitePassword', 'makaraerbd26'); await p.fill('#loginName', name);
-  await p.click('#termsAgree'); await p.check('#termsStatement'); await p.click('#termsAccept'); await p.click('.overlay button[type=submit]');
+  await p.click('.overlay button[type=submit]'); await p.waitForFunction(() => document.querySelector('#termsDialog') || document.querySelector('#loginError') || !document.querySelector('.overlay form #termsNext'), null, { timeout: 20000 }); if (await p.locator('#termsDialog').count()) { if (await p.locator('#termsName').count()) await p.fill('#termsName', 'Ben'); await p.check('#termsStatement'); await p.click('#termsAccept'); }
   await p.waitForSelector('#profileOverlay'); await p.selectOption('#pfFunc', 'Partnership'); await p.fill('#pfLine', 'benfarrel'); await p.fill('#pfWa', '081234567890'); await p.click('#saveProfile');
   await p.waitForSelector('nav');
 }

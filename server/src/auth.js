@@ -207,7 +207,8 @@ export function createAuth(getStore) {
       if (mt.on) return maintReply(res, mt);
       if (!String(req.body?.name || '').trim()) return res.status(400).json({ error: 'Agree to the Terms & Conditions (with your nickname) to sign in.', code: 'terms' });
     }
-    if (req.body?.terms !== TERMS_VERSION) return noTerms();
+    // right key, terms not agreed yet: say whose key it is, so the Terms & Conditions open signed with their nickname
+    if (req.body?.terms !== TERMS_VERSION) return res.status(400).json({ error: 'Agree to the Terms & Conditions to sign in.', code: 'terms', name: member ? member.nickname : undefined });
     const name = member ? member.nickname : String(req.body?.name || '').trim().slice(0, 40);
     if (member) await touchMember(member.id);
     await logTerms(name, req);

@@ -45,7 +45,7 @@ await page.route(/\/api\/trackers\/exrep\/compare\?/, (r) => json(r, { ok: true,
 
 await page.goto(BASE + '/');
 await page.fill('#sitePassword', 'makaraerbd26'); await page.fill('#loginName', 'Ben');
-await page.click('#termsAgree'); await page.check('#termsStatement'); await page.click('#termsAccept'); await page.click('.overlay button[type=submit]');
+await page.click('.overlay button[type=submit]'); await page.waitForFunction(() => document.querySelector('#termsDialog') || document.querySelector('#loginError') || !document.querySelector('.overlay form #termsNext'), null, { timeout: 20000 }); if (await page.locator('#termsDialog').count()) { if (await page.locator('#termsName').count()) await page.fill('#termsName', 'Ben'); await page.check('#termsStatement'); await page.click('#termsAccept'); }
 await page.waitForSelector('#profileOverlay'); await page.selectOption('#pfFunc', 'Partnership'); await page.fill('#pfLine', 'benfarrel'); await page.fill('#pfWa', '081234567890'); await page.click('#saveProfile');
 await page.waitForSelector('nav');
 

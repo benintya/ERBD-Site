@@ -7,8 +7,7 @@ import fs from 'node:fs';
 async function signIn(pg, name = 'Ben', password = 'makaraerbd26') {
   await pg.fill('#sitePassword', password);
   if (!(await pg.getAttribute('#loginName', 'readonly'))) await pg.fill('#loginName', name);
-  if (!(await pg.isChecked('#termsAgree'))) { await pg.click('#openTerms'); await pg.check('#termsStatement'); await pg.click('#termsAccept'); }
-  await pg.click('.overlay button[type=submit]');
+  await pg.click('.overlay button[type=submit]'); await pg.waitForFunction(() => document.querySelector('#termsDialog') || document.querySelector('#loginError') || !document.querySelector('.overlay form #termsNext'), null, { timeout: 20000 }); if (await pg.locator('#termsDialog').count()) { if (await pg.locator('#termsName').count()) await pg.fill('#termsName', name); await pg.check('#termsStatement'); await pg.click('#termsAccept'); }
 }
 
 const BASE = process.argv[2] || 'http://localhost:3001';

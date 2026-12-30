@@ -22,7 +22,9 @@ import { greetingParts } from '@shared/occasions.js';
 import { startDraftBackup } from './draftsBackup.js';
 import { TERMS_VERSION, TERMS_SECTIONS, termsStatement } from '@shared/terms.js';
 import { navTo } from './store.js';
-import { conn } from './api.js';
+import { conn, loads } from './api.js';
+import { TAB_LOADS } from './loadLabels.js';
+import LoadingPanel from './components/LoadingPanel.vue';
 const reloadPage = () => window.location.reload();
 import OnlineNow from './components/OnlineNow.vue';
 import { loadShared, previewOn, mktFeed, config, user, isDark, toggleTheme, auth, checkAuth, login, pinsMode, profileGate } from './store.js';
@@ -87,43 +89,79 @@ function profileLater() {
   try { sessionStorage.setItem('erbd.profileLater', '1'); } catch { /* private mode */ }
 }
 
-// Site password (the server checks it and keeps a session cookie; 5 wrong tries lock it for 15 minutes).
+// Sign-in: first the key (or the site password and a nickname). The server checks it, and only then do the Terms &
+// Conditions open, already signed with the member's nickname (the server sends it back with the key check). On a
+// device that already agreed to this version, it signs straight in.
 const password = ref('');
-// Terms & Conditions: the box on the sign-in screen, the full text in a window, and the confidentiality statement
 const loginName = ref(user.value.name || '');
-const agreed = ref(false); const termsOpen = ref(false); const statementOk = ref(false);
-function openTerms() { termsOpen.value = true; }
-// the terms must be opened and agreed to once per version on this device; after that the checkbox alone is enough
+const termsOpen = ref(false); const statementOk = ref(false);
+const termsForSignIn = ref(false); // the T&C window is the step after the key
+const termsNameFixed = ref(false); // the nickname came with the key, so it can't be edited here
+function openTerms() { termsForSignIn.value = false; termsOpen.value = true; }
 const termsKey = 'erbd.termsRead';
-const termsSeenOld = (() => { try { const v = localStorage.getItem('erbd.termsRead'); return !!v && v !== TERMS_VERSION; } catch { return false; } })();
+const termsSeenOld = (() => { try { const v = localStorage.getItem(termsKey); return !!v && v !== TERMS_VERSION; } catch { return false; } })();
 const readThisVersion = ref((() => { try { return localStorage.getItem(termsKey) === TERMS_VERSION; } catch { return false; } })());
-function acceptTerms() {
-  if (!statementOk.value || !loginName.value.trim()) return; agreed.value = true; termsOpen.value = false;
+async function acceptTerms() {
+  if (!statementOk.value || !loginName.value.trim()) return;
   readThisVersion.value = true; try { localStorage.setItem(termsKey, TERMS_VERSION); } catch { /* private mode */ }
+  termsOpen.value = false;
+  if (termsForSignIn.value) { termsForSignIn.value = false; await signIn(); }
 }
-function toggleAgree(e) { if (e.target.checked && !statementOk.value && !readThisVersion.value) { e.target.checked = false; openTerms(); return; } agreed.value = e.target.checked; }
+function closeTerms() { termsOpen.value = false; termsForSignIn.value = false; statementOk.value = false; }
 const loginErr = ref('');
 const loggingIn = ref(false);
 // Member keys (when a developer switched them on): each member signs in with their own key, no site password.
 // Maintenance: only developers can sign in (the developer key works in the same box).
-const keysMode = ref(false); const maint = ref(null); const memberKey = ref('');
-watch(() => auth.checked && !auth.role, async (out) => {
-  if (!out) return;
-  const m = await pinsMode(); keysMode.value = !!m.keys; maint.value = m.maintenance || null;
-}, { immediate: true });
+// The sign-in form waits until the server says which kind it is (password or member key), so the wrong form never
+// shows. The last answer is remembered on this device; if the server can't be reached, it says so (with Try again)
+// instead of guessing.
+const GATE_KEY = 'erbd.gateMode';
+const gateCached = (() => { try { return localStorage.getItem(GATE_KEY); } catch { return null; } })();
+const keysMode = ref(gateCached === 'keys'); const maint = ref(null); const memberKey = ref('');
+const gateReady = ref(gateCached === 'keys' || gateCached === 'password');
+const gateFail = ref(false);
+async function askGate() {
+  gateFail.value = false;
+  const m = await pinsMode();
+  if (!m) { if (!gateReady.value) gateFail.value = true; return; }
+  keysMode.value = !!m.keys; maint.value = m.maintenance || null;
+  try { localStorage.setItem(GATE_KEY, m.keys ? 'keys' : 'password'); } catch { /* private mode */ }
+  gateReady.value = true;
+}
+watch(() => auth.checked && !auth.role, (out) => { if (out) askGate(); }, { immediate: true });
 async function signIn() {
   loginErr.value = ''; loggingIn.value = true;
-  if (!agreed.value || (!keysMode.value && !loginName.value.trim())) { loginErr.value = 'Tick that you agree to the Terms & Conditions (and give your nickname) to enter.'; loggingIn.value = false; return; }
+  if (!keysMode.value && !loginName.value.trim()) { loginErr.value = 'Give your nickname to enter.'; loggingIn.value = false; return; }
   try {
-    await login(keysMode.value ? memberKey.value.trim() : password.value, loginName.value.trim(), TERMS_VERSION);
+    await login(keysMode.value ? memberKey.value.trim() : password.value, loginName.value.trim(), readThisVersion.value && loginName.value.trim() ? TERMS_VERSION : '');
     if (!user.value.name.trim() && loginName.value.trim()) user.value.name = loginName.value.trim();
     password.value = ''; memberKey.value = '';
-  }
-  catch (e) { loginErr.value = e.message; if (e.code === 'maintenance') maint.value = { on: true, text: e.message }; }
-  finally { loggingIn.value = false; }
+  } catch (e) {
+    if (e.code === 'terms') { // the key is right: now the Terms & Conditions, signed with their nickname
+      if (e.info?.name) { loginName.value = e.info.name; termsNameFixed.value = true; } else termsNameFixed.value = !keysMode.value && !!loginName.value.trim();
+      statementOk.value = false; termsForSignIn.value = true; termsOpen.value = true;
+    } else { loginErr.value = e.message; if (e.code === 'maintenance') maint.value = { on: true, text: e.message }; }
+  } finally { loggingIn.value = false; }
 }
-const canEnter = computed(() => !loggingIn.value && agreed.value && (keysMode.value ? memberKey.value.trim().length >= 8 : !!password.value && !!loginName.value.trim()));
+const canEnter = computed(() => !loggingIn.value && (keysMode.value ? memberKey.value.trim().length >= 8 : !!password.value && !!loginName.value.trim()));
 
+// Loading screens: right after signing in (until the site's settings and partners arrive), and the first time each
+// tab loads, saying what's being loaded. Later reloads of a tab show a small line instead of hiding the page.
+const tabFirstDone = ref({});
+const tabItems = (id) => loads.list.filter((it) => (TAB_LOADS[id] || []).some((re) => re.test(it.path)));
+const clock = ref(Date.now()); setInterval(() => { clock.value = Date.now(); }, 200);
+watch(() => tabs.map((t) => { const l = tabItems(t.id); return l.length && l.every((x) => x.done) ? t.id : ''; }).join(','), (ids) => {
+  for (const id of ids.split(',')) if (id && !tabFirstDone.value[id]) tabFirstDone.value = { ...tabFirstDone.value, [id]: true };
+});
+const tabLoading = computed(() => {
+  const id = tab.value; if (tabFirstDone.value[id]) return false;
+  const busy = tabItems(id).filter((x) => !x.done); return busy.length > 0 && clock.value - Math.min(...busy.map((x) => x.t0)) > 250;
+});
+const tabBusyLine = computed(() => {
+  if (!tabFirstDone.value[tab.value]) return '';
+  const b = tabItems(tab.value).filter((x) => !x.done && clock.value - x.t0 > 800); return b.length ? `Loading ${b[b.length - 1].label}…` : '';
+});
+const signingIn = computed(() => !!auth.role && !config.loaded && !offline.value);
 
 // After pressing a form's main button, if fields are still marked missing (red), bring the first one into view.
 // Works for every form that marks missing fields with the "bad" class (LoA, MoM, Partner Database, MKT, BC Book, trackers).
@@ -291,10 +329,12 @@ onMounted(async () => {
     <div v-if="config.loaded && !config.storage.persistent" class="msg warn">
       Storage on this host is temporary: history and saved partners will be lost when the server restarts. Set DATABASE_URL to keep them.
     </div>
+    <p v-if="tabBusyLine" class="tab-busy" id="tabBusy"><span class="ldp-spin" aria-hidden="true" /> {{ tabBusyLine }}</p>
+    <LoadingPanel v-if="tabLoading" class="tab-loader" id="tabLoader" :title="`Loading ${current.label}`" :items="tabItems(tab)" />
     <template v-for="t in tabs" :key="t.id">
       <template v-if="auth.role && (config.loaded || t.id === 'settings')">
-        <DraftTabs v-if="t.drafts" v-show="tab === t.id" :kind="t.id" :comp="t.comp" :storage-key="t.drafts.key" :label="t.drafts.label" :active="tab === t.id" />
-        <component :is="t.comp" v-else v-show="tab === t.id" :active="tab === t.id" />
+        <DraftTabs v-if="t.drafts" v-show="tab === t.id && !(tabLoading && tab === t.id)" :kind="t.id" :comp="t.comp" :storage-key="t.drafts.key" :label="t.drafts.label" :active="tab === t.id" />
+        <component :is="t.comp" v-else v-show="tab === t.id && !(tabLoading && tab === t.id)" :active="tab === t.id" />
       </template>
     </template>
   </main>
@@ -306,25 +346,37 @@ onMounted(async () => {
 
   <footer class="appfoot">ERBD Site v{{ appVersion }}<template v-if="auth.role"> · <button type="button" class="linkish" id="openFeedback" @click="feedbackOpen = true">Send feedback</button></template></footer>
 
-  <div v-if="termsOpen" class="overlay terms-overlay" @click.self="termsOpen = false">
+  <div v-if="termsOpen" class="overlay terms-overlay" @click.self="closeTerms">
     <div class="card terms-card" id="termsDialog" role="dialog" aria-modal="true" aria-labelledby="termsTitle">
-      <button type="button" class="cmp-x" aria-label="Close" title="Close" @click="termsOpen = false">×</button>
+      <button type="button" class="cmp-x" aria-label="Close" title="Close" @click="closeTerms">×</button>
       <h2 id="termsTitle">Terms &amp; Conditions</h2>
+      <p v-if="termsForSignIn" class="terms-hello" id="termsHello">Hi <b>{{ loginName }}</b>, {{ keysMode ? 'your key is right' : 'the password is right' }}. {{ termsSeenOld ? 'These terms changed since you last agreed: read' : 'Read' }} them and agree to enter.</p>
       <p class="hint">ERBD Site · AIESEC in UI · version {{ TERMS_VERSION }}</p>
       <div class="terms-body">
         <section v-for="([h, ps], i) in TERMS_SECTIONS" :key="h"><h3>{{ i + 1 }}. {{ h }}</h3><p v-for="(p, j) in ps" :key="j">{{ p }}</p></section>
       </div>
       <div class="terms-sign">
-        <label v-if="!user.name.trim()">Your nickname</label>
-        <input v-if="!user.name.trim()" v-model="loginName" id="termsName" maxlength="40" placeholder="e.g. Ben">
+        <template v-if="!termsNameFixed && !user.name.trim()"><label>Your nickname</label>
+          <input v-model="loginName" id="termsName" maxlength="40" placeholder="e.g. Ben"></template>
         <label class="check"><input v-model="statementOk" type="checkbox" id="termsStatement"><span>{{ termsStatement(loginName) }}</span></label>
-        <div class="actions"><button type="button" class="btn" id="termsAccept" :disabled="!statementOk || !loginName.trim()" @click="acceptTerms">I agree</button>
-          <button type="button" class="btn ghost" @click="termsOpen = false">Close</button></div>
+        <div class="actions"><button type="button" class="btn" id="termsAccept" :disabled="!statementOk || !loginName.trim() || loggingIn" @click="acceptTerms">{{ termsForSignIn ? 'I agree and enter' : 'I agree' }}</button>
+          <button type="button" class="btn ghost" @click="closeTerms">Close</button></div>
       </div>
     </div>
   </div>
 
-  <div v-if="auth.checked && !auth.role && !offline" class="overlay">
+  <!-- still checking who you are, or which sign-in this site uses: a plain card, never the wrong form -->
+  <div v-if="!offline && (!auth.checked || (!auth.role && (!gateReady || gateFail)))" class="overlay" id="gateLoading">
+    <div class="card gate-loading"><img :src="loginLogo" alt="" class="login-logo" width="72" height="72" @error="loginLogo = '/logo.png'">
+      <h2>ERBD Site</h2>
+      <template v-if="gateFail"><p class="sub" id="gateFail">Can’t reach the server right now. Check your connection and try again.</p>
+        <div class="actions" style="justify-content:center"><button type="button" class="btn" id="gateRetry" @click="askGate">Try again</button></div></template>
+      <p v-else class="sub"><span class="spinner" aria-hidden="true"></span> Loading…</p></div>
+  </div>
+  <div v-else-if="signingIn" class="overlay signin-loading" id="signinLoading">
+    <LoadingPanel title="Signing you in" :items="loads.list" :rows="3" />
+  </div>
+  <div v-else-if="auth.checked && !auth.role && !offline" class="overlay">
     <form class="card" @submit.prevent="signIn">
       <img :src="loginLogo" alt="" class="login-logo" width="72" height="72" @error="loginLogo = '/logo.png'">
       <h2>ERBD Site</h2>
@@ -344,11 +396,10 @@ onMounted(async () => {
         <input v-model="loginName" id="loginName" maxlength="40" placeholder="e.g. Ben" :readonly="!!user.name.trim()" autocomplete="nickname">
       </template>
       <p v-if="maint" class="hint" id="maintDevHint">Developers can still sign in with the developer key.</p>
-      <label class="check terms-check"><input type="checkbox" id="termsAgree" :checked="agreed" @change="toggleAgree">
-        <span>I have read and agreed to the <button type="button" class="terms-link" id="openTerms" @click.prevent="openTerms">Terms &amp; Conditions</button>.</span></label>
-      <p v-if="!readThisVersion" class="hint terms-new" id="termsNew">{{ termsSeenOld ? 'The Terms & Conditions changed since you last read them. Open them once to agree.' : 'Open the Terms & Conditions once to agree. After that, ticking the box is enough on this device.' }}</p>
+      <p class="hint terms-next" id="termsNext">{{ readThisVersion ? 'You agreed to the Terms & Conditions on this device.' : 'Next, you’ll read and agree to the Terms & Conditions.' }}
+        <button type="button" class="terms-link" id="openTerms" @click.prevent="openTerms">Read them</button></p>
       <div v-if="loginErr" class="msg err" id="loginError">{{ loginErr }}</div>
-      <div class="actions" style="margin-top:16px"><button class="btn" type="submit" :disabled="!canEnter">{{ loggingIn ? 'Checking…' : 'Enter' }}</button></div>
+      <div class="actions" style="margin-top:16px"><button class="btn" type="submit" :disabled="!canEnter">{{ loggingIn ? 'Checking…' : readThisVersion ? 'Enter' : 'Next' }}</button></div>
     </form>
   </div>
   <div v-else-if="showProfile" class="overlay" id="profileOverlay">

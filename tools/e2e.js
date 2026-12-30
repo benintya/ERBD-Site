@@ -8,8 +8,7 @@ import { execFileSync } from 'node:child_process';
 async function signIn(pg, name = 'Ben', password = 'makaraerbd26') {
   await pg.fill('#sitePassword', password);
   if (!(await pg.getAttribute('#loginName', 'readonly'))) await pg.fill('#loginName', name);
-  if (!(await pg.isChecked('#termsAgree'))) { await pg.click('#openTerms'); await pg.check('#termsStatement'); await pg.click('#termsAccept'); }
-  await pg.click('.overlay button[type=submit]');
+  await pg.click('.overlay button[type=submit]'); await pg.waitForFunction(() => document.querySelector('#termsDialog') || document.querySelector('#loginError') || !document.querySelector('.overlay form #termsNext'), null, { timeout: 20000 }); if (await pg.locator('#termsDialog').count()) { if (await pg.locator('#termsName').count()) await pg.fill('#termsName', name); await pg.check('#termsStatement'); await pg.click('#termsAccept'); }
 }
 
 
@@ -37,17 +36,17 @@ await page.goto(BASE + '/');
 await page.waitForSelector('#sitePassword');
 ok('site password is asked first (no tabs behind it)', await page.locator('main .card').count() === 0);
 await page.fill('#sitePassword', 'not-the-password'); await page.fill('#loginName', 'Ben');
-ok('Terms & Conditions must be agreed before entering', await page.locator('.overlay button[type=submit]').isDisabled());
-await page.click('#termsAgree'); await page.waitForSelector('#termsDialog');
-ok('…ticking the box opens the terms (blurred behind) with the statement in your name', /I, Ben, hereby agree to keep confidential/.test(await page.textContent('#termsDialog'))
+ok('no T&C checkbox on the first screen: the password comes first', await page.locator('#termsAgree').count() === 0 && /Next, you’ll read and agree/.test(await page.textContent('#termsNext')));
+await page.click('.overlay button[type=submit]');
+await page.waitForSelector('#loginError');
+ok('wrong password shows tries left (and no terms)', /4 tries left/.test(await page.textContent('#loginError')) && !(await page.locator('#termsDialog').count()), await page.textContent('#loginError'));
+await page.fill('#sitePassword', 'makaraerbd26'); await page.click('.overlay button[type=submit]');
+await page.waitForSelector('#termsDialog');
+ok('right password: the terms open (blurred behind), signed in your name, written as your own commitments', /I, Ben, hereby agree to keep confidential/.test(await page.textContent('#termsDialog'))
+  && /I understand that ERBD Site is an internal tool/.test(await page.textContent('#termsDialog'))
   && /blur/.test(await page.locator('.terms-overlay').evaluate((e) => getComputedStyle(e).backdropFilter)) && await page.locator('#termsAccept').isDisabled());
 await page.locator('#termsDialog').screenshot({ path: `${OUT}/v1270_terms.png` });
 await page.check('#termsStatement'); await page.click('#termsAccept');
-ok('…agreeing ticks the box', await page.isChecked('#termsAgree'));
-await page.click('.overlay button[type=submit]');
-await page.waitForSelector('#loginError');
-ok('wrong password shows tries left', /4 tries left/.test(await page.textContent('#loginError')), await page.textContent('#loginError'));
-await page.fill('#sitePassword', 'makaraerbd26'); await page.click('.overlay button[type=submit]');
 
 /* ---------- onboarding: the nickname comes from the sign-in ---------- */
 /* ---------- details for FGL (functional, LINE, WhatsApp) ---------- */

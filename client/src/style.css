@@ -3751,3 +3751,36 @@ a.snd-chip.link:hover { background: color-mix(in srgb, #f2b705 38%, transparent)
 .imp-card-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
 .imp-card .imp-scroll { max-height: 320px; }
 .fb-actions { display: flex; gap: 8px; margin-top: 8px; } .fb-remove { color: #c0392b; }
+/* sign-in: the logo keeps its space while it loads, so the card doesn't jump */
+.login-logo { width: 72px; height: 72px; object-fit: contain; }
+.gate-loading { text-align: center; min-width: 260px; }
+.gate-loading .sub { display: inline-flex; align-items: center; gap: 8px; }
+.gate-loading .spinner { width: 14px; height: 14px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--ink) 20%, transparent); border-top-color: var(--ink); animation: spin .8s linear infinite; }
+/* loading screens that say what they're loading */
+.ldp { padding: 22px 24px; border-radius: 22px; background: var(--surface-solid); box-shadow: 0 14px 34px -18px rgba(20, 30, 60, .35); border: 1px solid color-mix(in srgb, var(--ink) 6%, transparent); text-align: left; }
+.ldp-head { display: flex; align-items: center; gap: 12px; }
+.ldp-title { font-size: 1.05rem; }
+.ldp-orb { display: inline-flex; gap: 4px; }
+.ldp-orb i { width: 8px; height: 8px; border-radius: 50%; background: #037ef3; animation: ldp-bounce 1s ease-in-out infinite; }
+.ldp-orb i:nth-child(2) { animation-delay: .15s; background: #f2b705; } .ldp-orb i:nth-child(3) { animation-delay: .3s; background: #7552cc; }
+@keyframes ldp-bounce { 0%, 100% { transform: translateY(0); opacity: .55; } 40% { transform: translateY(-6px); opacity: 1; } }
+.ldp-bar { position: relative; height: 4px; margin: 14px 0 12px; border-radius: 4px; overflow: hidden; background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.ldp-bar span { position: absolute; inset: 0 auto 0 0; width: 38%; border-radius: 4px; background: linear-gradient(90deg, #037ef3, #7552cc); animation: ldp-slide 1.3s ease-in-out infinite; }
+@keyframes ldp-slide { 0% { left: -40%; } 100% { left: 100%; } }
+.ldp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: .92rem; }
+.ldp-list li { display: flex; align-items: center; gap: 8px; animation: ldp-in .25s ease-out; }
+.ldp-list li.done { color: color-mix(in srgb, var(--ink) 55%, transparent); }
+@keyframes ldp-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.ldp-ic { width: 16px; height: 16px; display: inline-grid; place-items: center; flex: none; }
+.ldp-ic svg { fill: none; stroke: #1a9b5b; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.ldp-spin { width: 12px; height: 12px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--ink) 18%, transparent); border-top-color: #037ef3; animation: spin .8s linear infinite; }
+.ldp-slow { margin: 10px 0 0; }
+.ldp-skel { display: grid; gap: 10px; margin-top: 18px; }
+.ldp-skel span { height: 14px; border-radius: 8px; background: linear-gradient(90deg, color-mix(in srgb, var(--ink) 6%, transparent) 25%, color-mix(in srgb, var(--ink) 12%, transparent) 50%, color-mix(in srgb, var(--ink) 6%, transparent) 75%); background-size: 200% 100%; animation: ldp-shimmer 1.4s linear infinite; }
+@keyframes ldp-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.tab-loading { position: relative; }
+.tab-loader { margin: 8px 0 24px; max-width: 640px; }
+.signin-loading .ldp { width: min(440px, 92vw); }
+@media (prefers-reduced-motion: reduce) { .ldp *, .ldp-bar span { animation-duration: 3s !important; } }
+.tab-busy { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: .88rem; color: color-mix(in srgb, var(--ink) 60%, transparent); }
+.terms-hello { margin: 4px 0 10px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, #037ef3 8%, transparent); }

@@ -11,7 +11,7 @@ const vueErrors = []; page.on('pageerror', (e) => vueErrors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|favicon/.test(m.text())) vueErrors.push(m.text().slice(0, 200)); });
 await page.goto(BASE + '/');
 await page.fill('#sitePassword', 'makaraerbd26'); await page.fill('#loginName', 'Ben');
-await page.click('#termsAgree'); await page.check('#termsStatement'); await page.click('#termsAccept'); await page.click('.overlay button[type=submit]');
+await page.click('.overlay button[type=submit]'); await page.waitForFunction(() => document.querySelector('#termsDialog') || document.querySelector('#loginError') || !document.querySelector('.overlay form #termsNext'), null, { timeout: 20000 }); if (await page.locator('#termsDialog').count()) { if (await page.locator('#termsName').count()) await page.fill('#termsName', 'Ben'); await page.check('#termsStatement'); await page.click('#termsAccept'); }
 await page.waitForSelector('#profileOverlay'); await page.selectOption('#pfFunc', 'Partnership'); await page.fill('#pfLine', 'benfarrel'); await page.fill('#pfWa', '081234567890'); await page.click('#saveProfile');
 await page.waitForSelector('nav'); await page.waitForTimeout(800);
 ok('no errors while the site draws its tabs', !vueErrors.length, vueErrors.join(' | '));

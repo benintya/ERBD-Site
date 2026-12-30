@@ -260,6 +260,27 @@ node tools/render-test.js /tmp/check                    # optional: render sampl
 - IG Story: the story's title on top, fields in columns. IG Feed: posts and pages stay in step. Preview rail fades into
   the page. Settings: links, FGL links, passwords and templates laid out in order.
 
+## v1.51.0
+
+- **Sign-in order**: key (or site password + nickname) first, then the Terms & Conditions.
+  - With member keys, the server checks the key and sends back the member's nickname, so the T&C open already signed ("Hi Tata, your key is right…", "I, Tata, hereby agree…"). Nobody types a nickname.
+  - On a device that already agreed to this terms version, the button says **Enter** and it signs straight in.
+  - The T&C checkbox on the first screen is gone.
+- **Terms & Conditions written in the first person** ("I understand that ERBD Site is…", "I will keep my key…"). New version `2026-12-30.1`, so everyone agrees once more at their next sign-in.
+- **The wrong sign-in form no longer shows on a new device.** Before, if the server didn't answer the "which sign-in?" question (a sleeping server can fail its first request), the page fell back to the password form. Now it tries three times and, if it still can't tell, says "Can't reach the server" with **Try again** instead of guessing.
+- **Loading screens that say what they load**:
+  - After agreeing to the T&C: a **Signing you in** screen listing what's loading (site settings, the partner database, …) instead of a blank page.
+  - The first time a tab loads: an animated panel with its name and each request ("Loading the Infoblasting tracker, December 2026…", "Loading ExRep sheet: AIESEC in UGM, February 2026…"), ticked off as each arrives.
+  - Later reloads show a small "Loading …" line instead of hiding the tab.
+- Tests: tools/e2e-v151.js (replaces e2e-v1502); every suite updated for the new sign-in order.
+
+## v1.50.2
+
+- **Sign-in**: the site password form no longer flashes for a few seconds before the member-key form.
+  - **Why it happened:** the page showed the password form by default while it asked the server which kind of sign-in the site uses. On Vercel that answer can take a few seconds (longer when the server has been asleep).
+  - **Now:** a plain "Loading…" card shows until the answer comes in. The answer is also remembered on each device, so after the first visit the right form shows straight away.
+  - The logo keeps its space while it loads, so the card no longer jumps.
+
 ## v1.50.1
 
 - **ESSM import ("Partners only in ESSM")**: no more 7 at a time.

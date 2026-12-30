@@ -71,7 +71,11 @@ export async function checkAuth() {
   try { setAuth(await api('/auth/me')); } catch (e) { if (e.status === 401) setAuth(null); else { auth.checked = true; throw e; } }
 }
 export async function login(password, name, terms) { setAuth(await api('/auth/login', { body: { password, name, terms } })); await loadShared(); }
-export const pinsMode = async () => { try { return await api('/auth/mode'); } catch { return { keys: false }; } };
+// which sign-in the site uses; tries a few times (a sleeping server can fail the first request), null if it can't tell
+export const pinsMode = async () => {
+  for (let i = 0; i < 3; i++) { try { return await api('/auth/mode'); } catch { await new Promise((z) => setTimeout(z, 1200 * (i + 1))); } }
+  return null;
+};
 export async function logout() { await api('/auth/logout', { method: 'POST' }); setAuth(null); }
 export async function enterDeveloper(key) { setAuth(await api('/auth/developer', { body: { key } })); await loadShared(); }
 export async function exitDeveloper() { setAuth(await api('/auth/developer/exit', { method: 'POST' })); await loadShared(); }

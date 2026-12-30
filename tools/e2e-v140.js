@@ -27,15 +27,16 @@ const errors = []; page.on('pageerror', (e) => errors.push(e.message));
 /* ---------- terms: opened once per version, then the checkbox is enough ---------- */
 await page.goto(BASE + '/');
 await page.fill('#sitePassword', 'makaraerbd26'); await page.fill('#loginName', 'Ben');
-ok('first time: the terms must be opened (ticking the box opens them)', await (async () => { await page.click('#termsAgree'); return page.locator('.terms-overlay').isVisible(); })());
-await page.check('#termsStatement'); await page.click('#termsAccept'); await page.click('.overlay button[type=submit]');
+await page.click('.overlay button[type=submit]');
+ok('first time: after the password, the terms open', !!(await page.waitForSelector('#termsDialog', { timeout: 8000 }).catch(() => null)));
+await page.check('#termsStatement'); await page.click('#termsAccept');
 await page.waitForSelector('#profileOverlay'); await page.selectOption('#pfFunc', 'Partnership'); await page.fill('#pfLine', 'benfarrel'); await page.fill('#pfWa', '081234567890'); await page.click('#saveProfile');
 await ctx.clearCookies(); // signed out, same device
 await page.goto(BASE + '/'); await page.waitForSelector('#sitePassword');
 await page.fill('#sitePassword', 'makaraerbd26'); // the nickname is remembered on this device
-await page.click('#termsAgree');
-ok('…after that, on this device, ticking the box is enough until the terms change', !(await page.locator('.terms-overlay').isVisible()) && await page.isChecked('#termsAgree'));
 await page.click('.overlay button[type=submit]');
+await page.waitForSelector('nav', { timeout: 15000 }).catch(() => {});
+ok('…after that, on this device, it signs straight in until the terms change', !(await page.locator('.terms-overlay').count()));
 await page.waitForSelector('nav'); await page.waitForTimeout(300);
 if (await page.locator('#profileOverlay').count()) { await page.selectOption('#pfFunc', 'Partnership').catch(() => {}); await page.click('#saveProfile').catch(() => {}); }
 

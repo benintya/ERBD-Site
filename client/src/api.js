@@ -26,7 +26,22 @@ if (typeof window !== 'undefined') {
   }, 15000);
 }
 
-export async function api(path, { body, method, json = true } = {}) {
+/* What's loading right now (GET requests), so tabs can say what they're waiting for. Finished ones stay a few
+   seconds with a tick, so the list reads as progress. */
+import { loadLabel } from './loadLabels.js';
+export const loads = reactive({ list: [] }); let loadSeq = 0;
+function trackLoad(path) {
+  const it = { id: ++loadSeq, path, label: loadLabel(path), t0: Date.now(), done: false };
+  loads.list.push(it); const ref = loads.list[loads.list.length - 1];
+  return () => { ref.done = true; ref.t1 = Date.now(); setTimeout(() => { const i = loads.list.indexOf(ref); if (i >= 0) loads.list.splice(i, 1); }, 6000); };
+}
+
+export async function api(path, opts = {}) {
+  const isGet = !opts.body && (!opts.method || opts.method === 'GET') && !/^\/(health|auth\/)/.test(path);
+  const end = isGet ? trackLoad(path) : null;
+  try { return await apiInner(path, opts); } finally { end?.(); }
+}
+async function apiInner(path, { body, method, json = true } = {}) {
   const isForm = body instanceof FormData;
   const headers = { 'X-User-Nickname': encodeURIComponent(identity.nickname), 'X-User-Fullname': encodeURIComponent(identity.fullName) };
   if (body && !isForm) headers['Content-Type'] = 'application/json';
