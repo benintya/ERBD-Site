@@ -1,4 +1,5 @@
 <script setup>
+import MkRefresh from '../components/MkRefresh.vue';
 // Support requests: a functional or an OC asks ER's teams (NM, PR, Outreach) and/or BD's SBG for operational support
 // (a company visit, transport, a venue, a speaker…). The chosen teams are e-mailed; anyone can move a request along
 // (sent → in progress → in discussion → secured, or rejected and finding another), and a secured one can be logged in Collabs.
@@ -132,7 +133,7 @@ async function submit() {
     <div class="card sup-side" data-sec="support-list">
       <div class="tr-head"><div><h2>Product Support requests</h2>
         <p class="sub">Functionals and OCs ask ER and SBG for support. Click one to see it all.</p></div>
-        <button type="button" class="btn ghost small icon-btn tr-refresh" :class="{ spinning: busy }" title="Refresh" aria-label="Refresh" @click="load"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5" /></svg></button></div>
+        <MkRefresh title="Refresh" :busy="!!(busy)" :run="load" /></div>
       <div v-if="err" class="msg err">{{ err }}</div>
       <div v-if="msg?.ok" class="msg ok" id="supMsg">{{ msg.text }} <button v-if="lastSentId" type="button" class="btn ghost small" id="supBack" @click="reopenSent">← Back to what I sent</button></div>
       <p v-if="data && !open.length" class="hint">No ongoing requests.</p>

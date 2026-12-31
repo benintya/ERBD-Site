@@ -145,6 +145,7 @@ await page.click('#pSort button[data-sort="az"]');
 ok('category filter', await (async () => { await page.click('.cat-filter button:has-text("Sponsors")'); const n = await page.locator('#partnerGrid .pcard[data-name]').count(); await page.click('.cat-filter button:has-text("All")'); return n === 1; })());
 
 // logo versions are kept, and a visitor can replace but not remove
+if (await page.locator('#pFilterPanel').count()) await page.click('#pFilterBtn'); // close the filter panel first
 await page.click('#partnerGrid .pcard[data-name="The Jakarta Post"]');
 ok('both logo versions saved (drag & drop, link): main + all white', await page.locator('.logo-slot .ls-stage img').count() === 2
   && /Main logo/.test(await page.textContent('#logoCard')) && /All white version/.test(await page.textContent('#logoCard')) && !/Black & white/i.test(await page.textContent('#logoCard')));

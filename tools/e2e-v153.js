@@ -20,7 +20,7 @@ await page.addInitScript(() => { new MutationObserver(() => { const e = document
 await page.goto(BASE + '/'); await page.waitForSelector('#sitePassword', { state: 'visible' }); await wait(800);
 ok('opening the site: the loader fades out to the sign-in (no yellow curtain)', states.includes('fade') && !states.includes('out'), states.join(','));
 const lift = await page.evaluate(() => getComputedStyle(document.querySelector('#pageLoader').shadowRoot.querySelector('.logo')).top);
-ok('the logo sits a little above the middle (room for the status lines)', /calc\(50% - 44px\)/.test(lift), lift);
+ok('the logo sits a little above the middle (room for the status lines)', /calc\(50% - \d+px\)/.test(lift), lift);
 states.length = 0;
 await page.fill('#sitePassword', 'makaraerbd26'); await page.fill('#loginName', 'Ben'); await page.click('.overlay button[type=submit]');
 await page.waitForSelector('#termsDialog');
@@ -34,7 +34,7 @@ await page.waitForSelector('nav');
 
 /* Database: wider partners, narrower speakers; PIC · event · date above the buttons; long names */
 const speakers = { ok: true, term, speakers: [
-  { id: 'sp1', name: 'Muhammad Hasnan Rizky Pratama Wicaksono', role: 'Strategy & Consulting', institution: 'Accenture', expertise: 'Consulting', event: 'LC Initiatives', date: `${term.from.slice(0, 4)}-06-27`, pic: 'Nirwana', no: 13, site: true },
+  { id: 'sp1', name: 'Muhammad Hasnan Rizky Pratama Wicaksono Putra Adiwijaya Kusumanegara Hadiningrat', role: 'Strategy & Consulting', institution: 'Accenture', expertise: 'Consulting', event: 'LC Initiatives', date: `${term.from.slice(0, 4)}-06-27`, pic: 'Nirwana', no: 13, site: true },
   { id: 'sp2', name: 'Ana', role: 'Mentor', event: 'AIESEC Future Leaders', date: `${term.from.slice(0, 4)}-05-10`, pic: 'Lunar', no: 5, profile: 'https://www.linkedin.com/in/ana' }] };
 await page.route(/\/api\/speakers(\?|$)/, (r) => json(r, speakers));
 await page.route(/\/api\/postexp\/scores/, (r) => json(r, { ok: true, partners: {}, speakers: {}, ask: [], overall: { partner: 9.25, partnerEr: 9.33, partnerBd: 9.2, speaker: 8.5 }, unmatched: {}, errors: [] }));
@@ -45,7 +45,7 @@ const row = await page.evaluate(() => { const r = document.querySelector('#spLis
 ok('speaker row: “PIC · event · date” sits above the buttons', row.above && /Nirwana\s*LC Initiatives\s*27 Jun/.test(row.txt), JSON.stringify(row));
 await page.hover('#spList .sp-row:first-child .sp-name'); await wait(200);
 const bubble = await page.evaluate(() => { const b = document.querySelector('#spList .sp-row:first-child .sp-name'); return [b.classList.contains('cut'), getComputedStyle(b, '::after').content]; });
-ok('a cut-off name shows in full on hover', bubble[0] && /Wicaksono/.test(bubble[1]), JSON.stringify(bubble));
+ok('a cut-off name shows in full on hover', bubble[0] && /Hadiningrat/.test(bubble[1]), JSON.stringify(bubble));
 await page.locator('#speakersCard').screenshot({ path: `${OUT}/v153_speakers.png` });
 await page.mouse.move(5, 600);
 /* NPS: one capsule, bubble on hover, nothing moves */

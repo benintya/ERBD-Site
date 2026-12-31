@@ -1,4 +1,5 @@
 <script setup>
+import MkRefresh from './MkRefresh.vue';
 // Developers: the term's member list and member keys (v1.41).
 // Add everyone, make each person's key (shown once: send it to them), then switch member keys on: the site password
 // stops working and everyone signs in with their own key. Chrome offers to save it, so they type it only once.
@@ -55,7 +56,7 @@ const ago = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'nu
 </script>
 <template>
   <div class="card" id="membersCard">
-    <div class="tr-head"><h2>Members &amp; keys</h2><button type="button" class="btn ghost small" @click="load">Refresh</button></div>
+    <div class="tr-head"><h2>Members &amp; keys</h2><MkRefresh :run="load" /></div>
     <p class="sub">With member keys on, everyone signs in with <b>their own key</b> (no site password), so nobody can act under someone else’s name.
       Make each person’s key here and send it to them: it shows <b>once</b>. Chrome offers to save it, so they type it only once. A sign-in lasts 3 months; 3 wrong keys lock that device for 15 minutes.</p>
     <div v-if="err" class="msg err" id="membersErr">{{ err }}</div>

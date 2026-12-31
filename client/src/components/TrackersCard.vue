@@ -1,9 +1,10 @@
 <script setup>
 // Developers: monthly targets for ExRep and MedApp, and who press release requests go to at national. Edits wait in the panel.
-import { onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { api } from '../api.js';
 import { stage as queue, unstage, pendingOf, cancelTick, appliedTick } from '../devChanges.js';
 import { monthLabel } from '@shared/trackers.js';
+import { config } from '../store.js';
 
 const thisYm = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 7);
 const ym = ref(thisYm);
@@ -32,12 +33,20 @@ watch(c, (n) => {
   const changed = ['name', 'line', 'wa', 'message'].filter((k) => (n[k] || '') !== (contactApplied.value[k] || '')).length;
   if (changed) queue({ key: 'prContact', kind: 'prContact', label: 'Press release contact', count: changed, payload: n }); else unstage('prContact');
 }, { deep: true });
+// which leaderboard view opens first (LC by default)
+const lbWaiting = computed(() => pendingOf('lbView'));
+const lbShown = computed(() => lbWaiting.value?.payload.view || (config.leaderboardView === 'national' ? 'national' : 'lc'));
+function pickLb(v) { if (v === (config.leaderboardView === 'national' ? 'national' : 'lc')) unstage('lbView'); else queue({ key: 'lbView', kind: 'lbView', label: `Leaderboards open on ${v === 'national' ? 'National' : 'LC'}`, count: 1, payload: { view: v } }); }
 const shift = (n) => { const d = new Date(Date.UTC(Number(ym.value.slice(0, 4)), Number(ym.value.slice(5, 7)) - 1 + n, 1)); ym.value = d.toISOString().slice(0, 7); };
 </script>
 
 <template>
   <div class="card" id="trackersCard">
     <h2>Trackers</h2>
+    <h3 class="list-title">Leaderboard view</h3>
+    <p class="sub">Which view ExRep and MedApp leaderboards open on. Everyone can still switch.</p>
+    <div class="actions"><div class="seg" id="lbDefault" role="tablist"><button type="button" :class="{ on: lbShown === 'lc' }" data-v="lc" @click="pickLb('lc')">LC leaderboard</button><button type="button" :class="{ on: lbShown === 'national' }" data-v="national" @click="pickLb('national')">National leaderboard</button></div>
+      <span v-if="lbWaiting" class="pending-tag">Not applied yet</span></div>
     <p class="sub">Monthly targets for the ExRep and MedApp leaderboards (valid ones). A month without its own target uses the usual one.</p>
     <div class="tt-month"><button type="button" class="btn ghost small" @click="shift(-1)">‹</button><b>{{ monthLabel(ym) }}</b><button type="button" class="btn ghost small" @click="shift(1)">›</button></div>
     <div class="grid">

@@ -14,15 +14,16 @@ import DraftTabs from './components/DraftTabs.vue';
 import ExrepView from './views/ExrepView.vue';
 import MedappView from './views/MedappView.vue';
 import CollabView from './views/CollabView.vue';
-import { siteLogoSrc } from './siteLogo.js';
-const loginLogo = ref('/api/site-logo'); // before signing in: the uploaded logo, or the built-in one
+import { siteLogoSrc, loginLogoFirst, loginLogoNext } from './siteLogo.js';
+const loginLogo = ref(loginLogoFirst()); // before signing in: the uploaded logo (dark-mode one in dark mode), or the built-in one
 import DevDock from './components/DevDock.vue';
 import { occasion, placed, greeting } from './occasions/state.js';
 import { greetingParts } from '@shared/occasions.js';
 import { startDraftBackup } from './draftsBackup.js';
 import { TERMS_VERSION, TERMS_SECTIONS, termsStatement } from '@shared/terms.js';
 import { navTo , loaderYear } from './store.js';
-import { conn, loads } from './api.js';
+import { conn, loads, checkConnection } from './api.js';
+import { notices, loadNotices, dismissNotice, visibleNotices } from './notices.js';
 import { TAB_LOADS } from './loadLabels.js';
 import LoadingPanel from './components/LoadingPanel.vue';
 const reloadPage = () => window.location.reload();
@@ -153,14 +154,27 @@ const clock = ref(Date.now()); setInterval(() => { clock.value = Date.now(); }, 
 watch(() => tabs.map((t) => { const l = tabItems(t.id); return l.length && l.every((x) => x.done) ? t.id : ''; }).join(','), (ids) => {
   for (const id of ids.split(',')) if (id && !tabFirstDone.value[id]) tabFirstDone.value = { ...tabFirstDone.value, [id]: true };
 });
+// Tabs that read Google Sheets or ESSM show the loading screen the moment they open (until their first load is in),
+// instead of a blank page while their request starts. If nothing starts within a moment, the tab just shows.
+const INSTANT_TABS = ['mr', 'partners', 'snd', 'bc', 'support', 'exrep', 'medapp', 'collab'];
+const tabOpenedAt = ref({});
+watch(tab, (id) => { if (!tabOpenedAt.value[id]) tabOpenedAt.value = { ...tabOpenedAt.value, [id]: Date.now() }; }, { immediate: true });
 const tabLoading = computed(() => {
-  const id = tab.value; if (tabFirstDone.value[id]) return false;
-  const busy = tabItems(id).filter((x) => !x.done); return busy.length > 0 && clock.value - Math.min(...busy.map((x) => x.t0)) > 250;
+  const id = tab.value; if (tabFirstDone.value[id] || !config.loaded) return false;
+  const items = tabItems(id); const busy = items.filter((x) => !x.done);
+  if (busy.length) return INSTANT_TABS.includes(id) || clock.value - Math.min(...busy.map((x) => x.t0)) > 250;
+  return INSTANT_TABS.includes(id) && !items.length && clock.value - (tabOpenedAt.value[id] || 0) < 1200;
 });
+// nothing started within the moment: count the tab as loaded, so a later reload doesn't hide it again
+watch(clock, () => { const id = tab.value; if (!tabFirstDone.value[id] && INSTANT_TABS.includes(id) && !tabItems(id).length && clock.value - (tabOpenedAt.value[id] || 0) >= 1200) tabFirstDone.value = { ...tabFirstDone.value, [id]: true }; });
 const tabBusyLine = computed(() => {
   if (!tabFirstDone.value[tab.value]) return '';
-  const b = tabItems(tab.value).filter((x) => !x.done && clock.value - x.t0 > 800); return b.length ? `Loading ${b[b.length - 1].label}…` : '';
+  const b = tabItems(tab.value).filter((x) => !x.done && clock.value - x.t0 > 800); return b.length ? `Loading ${b[b.length - 1].label}` : '';
 });
+// notifications people posted: fetched after signing in and every 2 minutes
+const shownNotices = computed(() => { void notices.dismissed; void clock.value; return visibleNotices().slice(-3); });
+watch(() => auth.role && config.loaded, (on) => { if (on) loadNotices(); }, { immediate: true });
+setInterval(() => { if (auth.role && config.loaded && !document.hidden) loadNotices(); }, 120000);
 const signingIn = computed(() => !!auth.role && !config.loaded && !offline.value);
 // The Makara page loader covers the screen while the site opens, while it checks the sign-in, and from "I agree"
 // until the site is ready; under the logo it says what it's loading.
@@ -311,13 +325,25 @@ onMounted(async () => {
     <button class="icon-btn" :title="isDark ? 'Switch to light mode' : 'Switch to dark mode'" :aria-label="isDark ? 'Light mode' : 'Dark mode'" @click="toggleTheme">
       {{ isDark ? '☀' : '☾' }}
     </button>
-    <div class="conn-wrap">
-      <p v-if="conn.offline || conn.poor" class="conn-banner" :class="{ off: conn.offline }" id="connBanner" role="status">
-        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0M12 19h.01" /><path v-if="conn.offline" d="M3 3l18 18" /></svg>
-        {{ conn.offline ? 'You’re offline: some functions won’t work until you’re back online.' : 'Poor connection: some functions may not work or may be slow.' }}</p>
-      <p v-if="conn.broken" class="conn-banner broke" id="brokeBanner" role="alert">Part of this page didn’t load properly. Please refresh the page. <button type="button" class="linkish" @click="reloadPage">Refresh</button></p>
-    </div>
   </header>
+  <!-- pop-ups at the top right, under the top bar: connection trouble, then notifications people posted -->
+  <div v-if="auth.role || conn.offline" class="toasts" id="toasts" aria-live="polite">
+    <div v-if="conn.offline || conn.poor" class="toast" :class="conn.offline ? 'bad' : 'warn'" id="connBanner" role="status">
+      <b class="t-title"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0M12 19h.01" /><path v-if="conn.offline" d="M3 3l18 18" /></svg>
+        {{ conn.offline ? 'You’re offline' : 'Poor connection' }}</b>
+      <span>{{ conn.offline ? 'Some functions won’t work until you’re back online.' : 'Some functions may not work or may be slow.' }}</span>
+      <div class="t-acts"><button type="button" class="btn small" id="connRetry" :disabled="conn.checking" @click="checkConnection">{{ conn.checking ? 'Checking…' : 'Retry' }}</button>
+        <button type="button" class="btn ghost small" id="connRefresh" @click="reloadPage">Refresh</button></div>
+    </div>
+    <div v-if="conn.broken" class="toast bad" id="brokeBanner" role="alert"><b class="t-title">Part of this page didn’t load</b><span>Please refresh the page.</span>
+      <div class="t-acts"><button type="button" class="btn small" @click="reloadPage">Refresh</button></div></div>
+    <template v-if="auth.role">
+      <div v-for="n in shownNotices" :key="n.id" class="toast notice" :data-id="n.id">
+        <button type="button" class="t-x" aria-label="Hide this notification" title="Hide" @click="dismissNotice(n.id)">×</button>
+        <span>{{ n.text }}</span><span class="t-from">From <b>{{ n.by }}</b> · until {{ new Date(n.until).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }}</span>
+      </div>
+    </template>
+  </div>
   <div v-if="auth.role && auth.devMode" class="devbar">
     Development mode is on for your session only. FGL links are hidden, nothing is sent anywhere, and your documents are marked “dev”.
   </div>
@@ -333,7 +359,7 @@ onMounted(async () => {
     <div v-if="config.loaded && !config.storage.persistent" class="msg warn">
       Storage on this host is temporary: history and saved partners will be lost when the server restarts. Set DATABASE_URL to keep them.
     </div>
-    <p v-if="tabBusyLine" class="tab-busy" id="tabBusy"><span class="ldp-spin" aria-hidden="true" /> {{ tabBusyLine }}</p>
+    <p v-if="tabBusyLine" class="tab-busy" id="tabBusy">{{ tabBusyLine }}</p>
     <LoadingPanel v-if="tabLoading" class="tab-loader" id="tabLoader" :title="`Loading ${current.label}`" :items="tabItems(tab)" />
     <template v-for="t in tabs" :key="t.id">
       <template v-if="auth.role && (config.loaded || t.id === 'settings')">
@@ -376,13 +402,13 @@ onMounted(async () => {
   </makara-page>
   <!-- the server couldn't say which sign-in it uses: say so, never guess the form -->
   <div v-if="gateFail && !offline && !auth.role" class="overlay" id="gateLoading">
-    <div class="card gate-loading"><img :src="loginLogo" alt="" class="login-logo" width="72" height="72" @error="loginLogo = '/logo.png'">
+    <div class="card gate-loading"><img :src="loginLogo" alt="" class="login-logo" width="72" height="72" @error="loginLogo = loginLogoNext(loginLogo)">
       <h2>ERBD Site</h2><p class="sub" id="gateFail">Can’t reach the server right now. Check your connection and try again.</p>
       <div class="actions" style="justify-content:center"><button type="button" class="btn" id="gateRetry" @click="askGate">Try again</button></div></div>
   </div>
   <div v-else-if="auth.checked && !auth.role && !offline && gateReady" class="overlay">
     <form class="card" @submit.prevent="signIn">
-      <img :src="loginLogo" alt="" class="login-logo" width="72" height="72" @error="loginLogo = '/logo.png'">
+      <img :src="loginLogo" alt="" class="login-logo" width="72" height="72" @error="loginLogo = loginLogoNext(loginLogo)">
       <h2>ERBD Site</h2>
       <p v-if="maint" class="maint-banner" id="maintBanner">{{ maint.text }}</p>
       <p class="sub">{{ keysMode ? 'Enter your own ERBD Site key.' : 'Enter the site password shared by the ER/BD team.' }}</p>

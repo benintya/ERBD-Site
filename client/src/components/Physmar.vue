@@ -1,4 +1,5 @@
 <script setup>
+import MkRefresh from './MkRefresh.vue';
 // Physical Marketing Opportunities: ER adds info session / info booth chances (an event, or a general one over a
 // contract period with a number of slots); functionals and OCs book one date for their projects.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
@@ -150,7 +151,7 @@ defineExpose({ load });
   <div class="card pm-card" id="physmar" data-sec="physmar">
     <div class="tr-head"><div><h2>Physical Marketing Opportunities</h2>
       <p class="sub">Info sessions and info booths ER has found. Book a date for your project.</p></div>
-      <button type="button" class="btn ghost small icon-btn tr-refresh" :class="{ spinning: busy }" title="Refresh" aria-label="Refresh" @click="load"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5" /></svg></button></div>
+      <MkRefresh title="Refresh" :busy="!!(busy)" :run="load" /></div>
     <div v-if="err" class="msg err">{{ err }}</div>
     <div v-if="soon.length" class="pm-soon" id="pmSoon" role="status">
       <div v-for="x in soon" :key="x.b.id" class="pm-soon-row" :data-id="x.o.id" @click="viewId = x.o.id">

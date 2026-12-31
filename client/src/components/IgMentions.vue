@@ -1,4 +1,5 @@
 <script setup>
+import MkRefresh from './MkRefresh.vue';
 // Potential media appearances: the latest Instagram posts that tag our account (official Graph API). Copy a post's
 // link, or use it to fill the form.
 import { ref, watch } from 'vue';
@@ -15,7 +16,7 @@ const day = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'nu
   <div class="ig-panel" id="igMentions">
     <div class="tr-head"><div><h3 class="ig-title">Potential media appearances</h3>
       <p class="hint">@{{ data?.handle || 'besignificant.ui' }}’s latest tagged posts</p></div>
-      <button type="button" class="btn ghost small icon-btn tr-refresh" :class="{ spinning: busy }" title="Refresh" aria-label="Refresh" @click="load(true)"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5" /></svg></button></div>
+      <MkRefresh title="Refresh" :busy="!!(busy)" :run="() => load(true)" /></div>
     <div v-if="data?.setup" class="ig-setup hint">Not connected yet. A developer adds the Instagram account’s user ID and access token in Settings → Instagram (the account must be a Business or Creator account linked to a Facebook Page).</div>
     <div v-else-if="data?.error" class="msg err">{{ data.error }}</div>
     <p v-else-if="data && !data.posts.length" class="hint">No tagged posts found.</p>

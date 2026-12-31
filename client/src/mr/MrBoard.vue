@@ -1,4 +1,5 @@
 <script setup>
+import MkRefresh from '../components/MkRefresh.vue';
 // One partner's Market Research page: a floating card over the (blurred) site.
 // Left: status, PIC, contacts, the Partner Database link, timeline, previous partnerships, versions.
 // Right: the board. One person edits at a time; everyone else sees the changes within a few seconds.
@@ -293,7 +294,7 @@ const flows = computed(() => {
         <div class="mr-topright">
           <button v-if="!editing && !previewing" type="button" class="btn small" id="mrEdit" :disabled="!data || !!data.lock" :title="data?.lock ? `${data.lock.by} is editing. It frees up 2 minutes after their last change.` : 'Edit this board'" @click="startEdit">Edit</button>
           <button v-else-if="editing" type="button" class="btn small" id="mrDone" @click="stopEdit">Done</button>
-          <button type="button" class="icon-btn" title="Refresh" aria-label="Refresh" id="mrRefresh" @click="load(false)">⟳</button>
+          <MkRefresh id="mrRefresh" title="Refresh" :run="() => load(false)" />
           <button type="button" class="icon-btn" title="Close" aria-label="Close" id="mrClose" @click="close">×</button>
         </div>
       </header>

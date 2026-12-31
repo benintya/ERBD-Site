@@ -1,4 +1,5 @@
 <script setup>
+import MkRefresh from '../components/MkRefresh.vue';
 // Partner Database: the logo wall for marketing ("Our 2027 Partners", downloadable as PNG),
 // then every partner as a card. Anyone signed in can add partners and add or replace logos;
 // only developers remove logos or partners and set the partnership year.
@@ -663,7 +664,7 @@ const cardLogo = (p) => pendingSave(p)?.payload.logos?.color?.url || (isPending(
           </div>
         </div>
             </FilterMenu>
-            <button class="btn ghost" id="refreshPartners" @click="refresh" title="Load changes made by others">Refresh</button>
+            <MkRefresh id="refreshPartners" size="medium" title="Load changes made by others" :run="refresh" />
           </div>
         </div>
         <label v-if="isDeveloper" class="check" style="margin-top:10px"><input type="checkbox" v-model="showRemoved"> Show removed partners</label>

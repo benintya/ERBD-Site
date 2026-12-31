@@ -1,4 +1,5 @@
 <script setup>
+import MkRefresh from './MkRefresh.vue';
 // Developers: who agreed to the Terms & Conditions, newest first (nickname, time, version, browser).
 import { ref, watch } from 'vue';
 import { api } from '../api.js';
@@ -11,7 +12,7 @@ const when = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', mo
 </script>
 <template>
   <div class="card" id="termsLog">
-    <div class="tr-head"><h2>Terms &amp; Conditions log</h2><button type="button" class="btn ghost small" @click="load">Refresh</button></div>
+    <div class="tr-head"><h2>Terms &amp; Conditions log</h2><MkRefresh :run="load" /></div>
     <p class="sub">Everyone who agreed when signing in (current version {{ TERMS_VERSION }}). Kept for the last 1,000 sign-ins.</p>
     <div v-if="err" class="msg err">{{ err }}</div>
     <p v-else-if="log && !log.length" class="hint">No one yet.</p>

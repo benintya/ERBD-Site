@@ -1,50 +1,15 @@
 <script setup>
 // Other LCs' month in the same national tracker: AIESEC in UI in yellow, the rest in grey.
 import { computed, ref, watch } from 'vue';
-import { api } from '../api.js';
+import { useNational } from '../composables/useNational.js';
 import { monthLabel } from '@shared/trackers.js';
 import Podium from './Podium.vue';
 import MonthNav from './MonthNav.vue';
 const props = defineProps({ kind: String, label: String, months: Array, hidden: Boolean });
 const ym = defineModel({ type: String });
 const emit = defineEmits(['close']);
-const data = ref(null); const busy = ref(false); const err = ref('');
-// reading LC by LC, so the card can say which one it's on
-const names = ref([]); const checking = ref([]); const doneNames = ref([]);
-const done = computed(() => doneNames.value.length);
-const short = (n) => n.replace(/^AIESEC in /i, '').trim();
-const pct = computed(() => (names.value.length ? Math.round(5 + (90 * done.value) / names.value.length) : 0));
-const step = computed(() => (checking.value.length ? `Checking ${short(checking.value[0])}’s tab…` : names.value.length ? 'Putting the ranking together…' : 'Opening the tracker…'));
-let run = 0;
-async function load() {
-  const my = ++run;
-  busy.value = true; err.value = ''; names.value = []; checking.value = []; doneNames.value = [];
-  try {
-    const t = await api(`/trackers/${props.kind}/compare/tabs`);
-    if (!t.ok) throw new Error(t.error);
-    if (!t.cached) {
-      names.value = t.names;
-      const queue = [...t.names];
-      const worker = async () => {
-        while (queue.length && my === run) {
-          const n = queue.shift();
-          checking.value = [...checking.value, n];
-          const r = await api(`/trackers/${props.kind}/compare/lc?tab=${encodeURIComponent(n)}&month=${ym.value}`);
-          checking.value = checking.value.filter((x) => x !== n);
-          if (!r.ok) throw new Error(r.error);
-          doneNames.value = [...doneNames.value, n];
-        }
-      };
-      await Promise.all([worker(), worker(), worker()]);
-    }
-    if (my !== run) return;
-    checking.value = [];
-    const d = await api(`/trackers/${props.kind}/compare?month=${ym.value}`);
-    if (my !== run) return;
-    data.value = d; if (!d.ok) err.value = d.error;
-  } catch (e) { if (my === run) err.value = e.message; } finally { if (my === run) busy.value = false; }
-}
-watch(ym, load, { immediate: true });
+const { data, busy, err, names, checking, doneNames, done, short, pct, step, load } = useNational(props.kind);
+watch(ym, (v) => load(v), { immediate: true });
 // rank by: valid, or exchange / non-exchange (and speaking / non-speaking for ExRep), counted over valid entries
 const METRICS = { exrep: [['valid', 'Valid'], ['exchange', 'Exchange'], ['nonExchange', 'Non-exchange'], ['speaking', 'Speaking'], ['nonSpeaking', 'Non-speaking']],
   medapp: [['valid', 'Valid'], ['exchange', 'Exchange-based'], ['nonExchange', 'Non-exchange-based']] };

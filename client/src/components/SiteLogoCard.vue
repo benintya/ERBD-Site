@@ -1,5 +1,5 @@
 <script setup>
-// Developers: the logo in the top bar and on the sign-in page. Waits in the floating panel until applied.
+// Developers: the logo in the top bar and on the sign-in page (and one for dark mode). Waits in the floating panel until applied.
 import { computed, ref } from 'vue';
 import { config, loaderYear } from '../store.js';
 import { stage, unstage, pendingOf } from '../devChanges.js';
@@ -28,6 +28,18 @@ function stageYear() {
   else stage({ key: 'loaderYear', kind: 'loaderYear', label: `Loading animation year: ${y}`, count: 1, payload: { year: y } });
   yearDraft.value = '';
 }
+// the dark-mode logo (optional: without one, dark mode uses the logo above)
+const darkWaiting = computed(() => pendingOf('siteLogoDark'));
+const darkSrc = computed(() => (darkWaiting.value ? (darkWaiting.value.payload.reset ? '' : darkWaiting.value.payload.url) : config.siteLogoDark ? `/api/site-logo?dark=1&v=${config.siteLogoDark}` : ''));
+const darkInput = ref(null);
+function pickDark(e) {
+  const file = e.target.files?.[0]; e.target.value = ''; err.value = '';
+  if (!file) return;
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { err.value = 'Use a PNG, JPG or WebP image.'; return; }
+  if (file.size > 2 * 1024 * 1024) { err.value = 'Keep the logo under 2 MB.'; return; }
+  stage({ key: 'siteLogoDark', kind: 'siteLogo', label: 'Replace the dark-mode logo', count: 1, payload: { variant: 'dark', blob: file, url: URL.createObjectURL(file) } });
+}
+const removeDark = () => stage({ key: 'siteLogoDark', kind: 'siteLogo', label: 'Remove the dark-mode logo', count: 1, payload: { variant: 'dark', reset: true } });
 const useBuiltIn = () => stage({ key: 'siteLogo', kind: 'siteLogo', label: 'Use the built-in logo', count: 1, payload: { reset: true } });
 </script>
 
@@ -44,6 +56,18 @@ const useBuiltIn = () => stage({ key: 'siteLogo', kind: 'siteLogo', label: 'Use 
       </div>
     </div>
     <div v-if="waiting" class="pending-tag">Not applied yet · <button type="button" class="linkish" @click="unstage('siteLogo')">Undo</button></div>
+
+    <h3 class="mk-year-h">Logo in dark mode</h3>
+    <p class="sub">Optional: a version that reads well on the dark top bar. Without one, dark mode uses the logo above.</p>
+    <div class="logo-row">
+      <div class="logo-prev dark" id="siteLogoDarkPreview"><img v-if="darkSrc" :src="darkSrc" alt="Dark-mode logo"><img v-else :src="src" alt="" class="faded"></div>
+      <div class="actions">
+        <button type="button" class="btn small" id="replaceSiteLogoDark" @click="darkInput.click()">Upload a dark-mode logo</button>
+        <button v-if="config.siteLogoDark" type="button" class="btn ghost small" id="siteLogoDarkReset" @click="removeDark">Remove it</button>
+        <input ref="darkInput" type="file" accept="image/png,image/jpeg,image/webp" hidden id="siteLogoDarkFile" @change="pickDark">
+      </div>
+    </div>
+    <div v-if="darkWaiting" class="pending-tag">Not applied yet · <button type="button" class="linkish" @click="unstage('siteLogoDark')">Undo</button></div>
     <div v-if="err" class="msg err">{{ err }}</div>
 
     <h3 class="mk-year-h">Loading animation year</h3>

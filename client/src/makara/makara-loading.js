@@ -219,6 +219,12 @@ class Page extends Loader {
 .aD{animation:show .1s .98s backwards,aD 2.4s 1.2s linear infinite}
 .aB{animation:in .42s .8s ease-in-out backwards,aB 2.4s 1.2s linear infinite}
 @keyframes in{from{stroke-dashoffset:1.12}}@keyframes show{from{opacity:0}}
+/* ERBD: [instant] skips the build-up, so a small loader shows its full logo straight away */
+:host([instant]) .up,:host([instant]) .dn,:host([instant]) .grow,:host([instant]) .word,:host([instant]) .word .y{animation:none}
+:host([instant]) .lift,:host([instant]) .sink{animation-delay:0s}
+:host([instant]) .left{--d:-.12s}:host([instant]) .right{--d:.82s}
+:host([instant]) .aL{animation:aL 2.4s linear infinite}:host([instant]) .aM{animation:aM 2.4s linear infinite}
+:host([instant]) .aD{animation:aD 2.4s linear infinite}:host([instant]) .aB{animation:aB 2.4s linear infinite}
 @keyframes aL{0%{stroke-dashoffset:0}6%{stroke-dashoffset:-1.12}6.01%,26%{stroke-dashoffset:1.12}32%,100%{stroke-dashoffset:0}}
 @keyframes aM{0%,5%{stroke-dashoffset:0;animation-timing-function:cubic-bezier(.45,0,.4,1)}35%{stroke-dashoffset:-1.05}35.01%{stroke-dashoffset:1.05;animation-timing-function:cubic-bezier(.45,0,.4,1)}66%,100%{stroke-dashoffset:0}}
 @keyframes aD{0%,34%{opacity:1}36%,64%{opacity:0}67%,100%{opacity:1}}

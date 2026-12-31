@@ -1,4 +1,5 @@
 <script setup>
+import MkRefresh from '../components/MkRefresh.vue';
 // "Our {year} Speakers": ESSM's Speakers Database for this term (event date within it), with each speaker's survey
 // score (point at it for the reasons) and the overall score. "+ Add new" sends a speaker's row to ESSM; their MoM
 // briefing and speaker LoA (PDF) are kept in Drive only. Contacts are only those added here (never read from ESSM).
@@ -94,15 +95,14 @@ function survey(x) { const d = draft('speaker', { name: x.name.split(' ')[0], ev
       </div>
       <p v-if="post.scoresErr || post.scores?.errors?.length" class="hint score-warn" id="spScoreWarn">Survey scores: {{ post.scoresErr || post.scores.errors[0] }}</p>
       <div class="sp-tools">
-        <div class="search sp-search"><input v-model="q" type="search" id="spSearch" placeholder="Search speakers…" aria-label="Search speakers, events, PIC"></div>
+        <div class="search sp-search"><input v-model="q" type="search" id="spSearch" placeholder="Search…" aria-label="Search speakers, events, PIC"></div>
         <FilterMenu id="spFilterBtn" panel-id="spFilterPanel" :count="sort !== 'latest' ? 1 : 0">
           <b class="fp-lab">Sort by</b>
           <div class="seg" id="spSort"><button v-for="o in SP_SORTS" :key="o[0]" type="button" :class="{ on: sort === o[0] }" :data-sort="o[0]" @click="sort = o[0]">{{ o[1] }}</button></div>
         </FilterMenu>
         <button type="button" class="icon-btn sp-bell" id="spBell" title="Remind the department: speakers who haven’t answered the survey" aria-label="Speaker survey reminder" @click="remindSpeakers">
           <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0" /></svg></button>
-        <button type="button" class="icon-btn sp-refresh" id="spRefresh" title="Refresh from ESSM" aria-label="Refresh from ESSM" :disabled="post.speakersBusy" @click="refresh">
-          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" /></svg></button>
+        <MkRefresh id="spRefresh" title="Refresh from ESSM" :busy="!!(post.speakersBusy)" :run="refresh" />
         <button type="button" class="btn sp-add" id="spAdd" @click="openForm">+ Add new</button>
       </div>
       <label class="check sp-all"><input v-model="all" type="checkbox" id="spAll"> Show earlier terms too</label>

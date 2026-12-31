@@ -5,6 +5,7 @@ const sharedInfo = sharedRef(null);
 const sharedForm = sharedRef(null);
 </script>
 <script setup>
+import MkRefresh from './MkRefresh.vue';
 import DriveTree from './DriveTree.vue';
 // Developers: back up the Partner Database to a Google Sheet (site → sheet). Setting changes wait in the floating panel.
 import { computed, onMounted, ref, watch } from 'vue';
@@ -139,7 +140,7 @@ const when = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', mo
         <span v-else-if="quota && quota.remaining !== null" class="quota-num" :class="quotaLevel" id="quotaLeft">{{ quota.remaining }}<small>/{{ quota.max || 100 }}</small></span>
         <span v-if="quota && quota.remaining !== null" class="hint" id="quotaReset">{{ resetText }}</span>
         <span v-else-if="quota" class="hint err-text" id="quotaLeft">{{ quota.reason }}</span>
-        <button type="button" class="btn ghost small" id="quotaRefresh" @click="loadQuota">Refresh</button></div>
+        <MkRefresh id="quotaRefresh" :run="loadQuota" /></div>
       <p class="hint">Google lets this account send about 100 e-mails a day on a free Gmail account (about 1,500 on Google Workspace), counting each recipient; used ones come back over the next 24 hours.
         Bookings, support requests, approvals and feedback always send. The 3-day reminders and post-partnership e-mails only go out while more than {{ quota?.reserve || 20 }} are left; otherwise they show on the site only.
         When the limit is hit, whoever books or asks sees “ERBD Site just hit its e-mail limit for today… please contact the person directly”.</p>

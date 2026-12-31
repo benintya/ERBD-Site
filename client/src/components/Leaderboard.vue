@@ -4,12 +4,16 @@
 import { computed, ref } from 'vue';
 import StatusBadge from './StatusBadge.vue';
 import Podium from './Podium.vue';
+import NationalBoard from './NationalBoard.vue';
+import { config } from '../store.js';
 const initials = (n) => String(n || '').split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase() || '?';
 import { affirmation, encourageCollabs, monthLabel } from '@shared/trackers.js';
 
 const props = defineProps({ board: Object, target: Number, ym: String, label: String, unit: String, award: String,
   compare: { type: Boolean, default: true }, validWord: { type: String, default: 'valid' }, cert: { type: Boolean, default: true }, encourage: Boolean });
 defineEmits(['compare']);
+// LC (our members) or National (every LC); developers set which one opens first, anyone can switch
+const view = ref(config.leaderboardView === 'national' ? 'national' : 'lc');
 const top = computed(() => props.board?.top || []);
 const order = computed(() => [top.value[1], top.value[0], top.value[2]]); // 2 · 1 · 3
 const valid = computed(() => props.board?.valid || 0);
@@ -51,7 +55,8 @@ const closing = computed(() => (props.encourage ? encourageCollabs(props.board, 
 <template>
   <div class="card lb-card" :id="`lb_${unit}`">
     <div class="lb-head"><h2>{{ label }}</h2>
-      <button v-if="compare" type="button" class="btn ghost small" :id="`compare_${unit}`" @click="$emit('compare')">
+      <div v-if="compare" class="seg lb-view" :id="`lbView_${unit}`" role="tablist" aria-label="Leaderboard"><button type="button" :class="{ on: view === 'lc' }" data-v="lc" @click="view = 'lc'">LC</button><button type="button" :class="{ on: view === 'national' }" data-v="national" @click="view = 'national'">National</button></div>
+      <button v-if="compare && view === 'lc'" type="button" class="btn ghost small" :id="`compare_${unit}`" @click="$emit('compare')">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7" /></svg>
         Compare with other LCs</button></div>
 
@@ -75,6 +80,8 @@ const closing = computed(() => (props.encourage ? encourageCollabs(props.board, 
       </div>
     </div>
 
+    <NationalBoard v-if="view === 'national'" :kind="unit" :ym="ym" :word="validWord" />
+    <template v-else>
     <div class="lb-podium"><Podium :items="top.slice(0, 3).map((p) => ({ name: p.name, lines: [{ t: `${p.n} ${w(p.n)}`, cls: 'ok-t' }, ...(p.invalid ? [{ t: `${p.invalid} invalid`, cls: 'lb-inv' }] : [])] }))" /></div>
 
     <div v-if="cert && top[0]" class="cert" :id="`cert_${unit}`" aria-label="Certificate">
@@ -87,5 +94,6 @@ const closing = computed(() => (props.encourage ? encourageCollabs(props.board, 
     </div>
     <p v-if="tieNote" class="lb-tie" :id="`lbTie_${unit}`">{{ tieNote }}</p>
     <p class="lb-thanks" :class="{ nudge: encourage }" :id="`lbThanks_${unit}`">{{ closing }}</p>
+    </template>
   </div>
 </template>

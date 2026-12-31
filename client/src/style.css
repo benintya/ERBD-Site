@@ -3844,3 +3844,113 @@ makara-refresh.mk-pill { font-size: 10.5px; }
 .dev-tabs { position: sticky; top: calc(var(--head-h, 72px) + 8px); z-index: 20; display: flex; flex-wrap: wrap; gap: 4px; width: fit-content; max-width: 100%; margin: 0 0 14px; padding: 5px; border-radius: 99px;
   background: var(--surface); backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2); box-shadow: 0 8px 22px -14px rgba(20, 30, 60, .45); }
 .dev-tabs button { border-radius: 99px; }
+/* leaderboard: LC | National switch, and the national column chart (one column per LC) */
+.lb-view { margin-left: auto; }
+.nat { display: grid; gap: 12px; margin-top: 6px; }
+.nat-step { font-weight: 600; }
+.nat-rank { margin: 0; }
+.nat-chart { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(18px, 1fr); gap: 4px; align-items: end; height: 220px; overflow-x: auto; padding-bottom: 2px; }
+.nat-col { display: grid; grid-template-rows: auto 1fr auto; justify-items: center; gap: 4px; height: 100%; min-width: 18px; }
+.nat-n { font-size: 11px; font-weight: 700; }
+.nat-bar { position: relative; width: 100%; max-width: 26px; height: 100%; }
+.nat-all, .nat-valid { position: absolute; left: 0; right: 0; bottom: 0; border-radius: 6px 6px 3px 3px; }
+.nat-all { background: color-mix(in srgb, #7552cc 18%, transparent); }
+.nat-valid { background: #7552cc; min-height: 2px; }
+.nat-col.us .nat-valid { background: #f2b705; } .nat-col.us .nat-all { background: color-mix(in srgb, #f2b705 25%, transparent); }
+.nat-col.us .nat-name, .nat-col.us .nat-n { color: #b07d00; }
+.nat-name { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 10.5px; max-height: 84px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.nat-key { margin: 0; display: flex; align-items: center; gap: 6px; }
+.nat-sw { width: 10px; height: 10px; border-radius: 3px; display: inline-block; } .nat-sw.v { background: #7552cc; } .nat-sw.a { background: color-mix(in srgb, #7552cc 18%, transparent); }
+/* speaker rows: the name keeps room (at least ~170px); the PIC · event · date line gives way and ends with … */
+.sp-row { grid-template-columns: 1.7em minmax(170px, 1fr) minmax(0, auto); }
+.sp-row .sp-side { max-width: 100%; min-width: 0; }
+.sp-row .sp-evt { min-width: 0; }
+makara-refresh.mk-icon.mk-small { font-size: 9.5px; } makara-refresh.mk-icon.mk-medium { font-size: 12px; }
+.bc-month .bc-refresh { margin-left: auto; }
+/* one loading animation per screen: the Makara logo; the lines only say what's loading (a soft dot, a tick when done) */
+.ldp-dot { width: 6px; height: 6px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 35%, transparent); display: inline-block; animation: ldp-pulse 1.2s ease-in-out infinite; }
+@keyframes ldp-pulse { 50% { opacity: .3; } }
+.tab-busy::after { content: ''; display: inline-block; width: 1.2em; text-align: left; animation: tb-dots 1.2s steps(4) infinite; }
+@keyframes tb-dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
+/* the opening loader at a medium size */
+#pageLoader { --size: min(56vw, 44vh, 290px); --lift: 34px; }
+.logo-prev.dark { background: #15171b; } .logo-prev .faded { opacity: .35; }
+/* Settings → Notifications */
+.notice-row { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; margin-top: 8px; }
+.notice-row > div { display: grid; gap: 4px; }
+.notice-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.notice-list li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 10px 12px; border-radius: 14px; background: var(--field); }
+.notice-list li p { margin: 0; grid-column: 1; }
+.notice-list li .hint { grid-column: 1; margin: 0; }
+.notice-list .notice-rm { grid-column: 2; grid-row: 1 / span 2; align-self: center; color: #c0392b; }
+/* pop-ups at the top right, under the top bar: connection and notifications */
+.toasts { position: fixed; top: calc(var(--head-h, 72px) + 12px); right: 16px; z-index: 60; display: grid; gap: 10px; width: min(360px, calc(100vw - 32px)); pointer-events: none; }
+.toast { pointer-events: auto; position: relative; display: grid; gap: 6px; padding: 12px 36px 12px 14px; border-radius: 16px; font-size: 13.5px; line-height: 1.4;
+  background: var(--surface-solid); color: var(--ink); box-shadow: 0 14px 34px -14px rgba(20, 30, 60, .45); border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); animation: toast-in .25s ease-out; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-6px); } }
+.toast b.t-title { display: flex; align-items: center; gap: 7px; font-size: 13.5px; }
+.toast b.t-title svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; flex: none; }
+.toast .t-x { position: absolute; top: 6px; right: 8px; width: 26px; height: 26px; border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; border-radius: 50%; }
+.toast .t-acts { display: flex; gap: 8px; }
+.toast.warn { border-color: #f3c46b; background: color-mix(in srgb, #fff1d6 70%, var(--surface-solid)); }
+.toast.bad { border-color: #f3b8b1; background: color-mix(in srgb, #fde4e1 70%, var(--surface-solid)); }
+:root[data-theme='dark'] .toast.warn { background: #3a2c10; color: #ffd27a; border-color: #5a4415; }
+:root[data-theme='dark'] .toast.bad { background: #3d1c19; color: #ffb3aa; border-color: #5d2a25; }
+.toast .t-from { color: var(--muted); font-size: 12px; }
+@media (max-width: 600px) { .toasts { right: 8px; left: 8px; width: auto; } }
+
+/* ---------- phone layout (v1.54) ---------- */
+@media (max-width: 1000px) {
+  .pd-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .steps li { overflow-wrap: anywhere; min-width: 0; }
+  .split-form, .split-form .card { min-width: 0; }
+  /* search boxes take their own row, the buttons go under them */
+  .card > .grid[style*="grid-template-columns: 1fr auto"] { grid-template-columns: minmax(0, 1fr) !important; }
+  .mr-bar { flex-wrap: wrap; }
+  .mr-bar > input, .mr-bar > .search { flex: 1 1 100%; order: -1; }
+  .sp-toolbar, .sp-tools { flex-wrap: wrap; }
+  .sp-search { flex: 1 1 100%; min-width: 0; }
+  /* section tabs (MedApp, Press release, Blog article…) scroll sideways instead of widening the page */
+  .sec-segwrap { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .sec-segwrap .seg { flex-wrap: nowrap; width: max-content; }
+  .sec-segwrap .seg button { white-space: nowrap; }
+  /* story date and time, MoM agenda: full-width fields */
+  .cr-post.grid3 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .cr-post.grid3 > div:nth-child(n+3) { grid-column: 1 / -1; }
+  .rows.agenda thead th:first-child { width: 40% !important; }
+  .rows.agenda .g-topic { min-width: 0; width: 100%; }
+  /* developer key and other inline forms */
+  #devKey { min-width: 0; flex: 1 1 100%; }
+  .notice-row > div, .notice-row input { width: 100%; }
+  .notice-row .btn { width: 100%; }
+  /* leaderboard head: the LC | National switch on its own line */
+  .lb-head .lb-view { margin-left: 0; }
+  .nat-chart { height: 180px; }
+  /* speaker rows: name on top, PIC · event · date and the buttons under it */
+  .sp-row { grid-template-columns: 1.7em minmax(0, 1fr); }
+  .sp-row .sp-side { grid-column: 2; justify-items: start; }
+  .sp-row .sp-what { display: flex; }
+  /* pop-ups and the developer panel fit the screen */
+}
+@media (max-width: 640px) {
+  .sp-tools { grid-template-columns: repeat(3, 40px) minmax(0, 1fr); }
+  .sp-tools .sp-search { grid-column: 1 / -1; }
+  .sp-tools .sp-add { justify-self: end; }
+  .rl-head, .mt-head { flex-wrap: wrap; }
+  .mt-ctl { flex-wrap: wrap; max-width: 100%; }
+}
+@media (max-width: 640px) {
+  .att-row { grid-template-columns: minmax(0, 1fr); }
+  .att-fields { min-width: 0; width: 100%; }
+  .att-fields > div, .att-fields input, .att-fields select { width: 100%; min-width: 0; }
+}
+.tab-busy { gap: 0; }
+/* a narrow speakers card (smaller laptop screens, phones): the name gets the full width, and PIC · event · date
+   with the buttons go under it, so nothing is cut or pushed out */
+@container (max-width: 560px) {
+  .sp-row { grid-template-columns: 1.7em minmax(0, 1fr); }
+  .sp-row .sp-side { grid-column: 2; justify-items: start; }
+  .sp-row .sp-what { display: flex; }
+}

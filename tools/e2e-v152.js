@@ -37,7 +37,7 @@ await page.unroute('**/api/infoblast**'); await page.waitForSelector('#tabLoader
 /* refresh buttons */
 await page.route('**/api/infoblast**', async (r) => { await wait(1500); r.continue().catch(() => {}); });
 await page.click('#bcRefresh'); await wait(300);
-ok('Infoblasting Refresh is the yellow Makara pill, busy while loading', await page.evaluate(() => { const e = document.querySelector('#bcRefresh'); return e.tagName === 'MAKARA-REFRESH' && e.hasAttribute('loading') && e.shadowRoot.querySelector('button').classList.contains('busy'); }));
+ok('Infoblasting Refresh is the round Makara icon, busy while loading', await page.evaluate(() => { const e = document.querySelector('#bcRefresh'); return e.tagName === 'MAKARA-REFRESH' && e.hasAttribute('icon') && e.hasAttribute('loading') && e.shadowRoot.querySelector('button').classList.contains('busy'); }));
 await page.locator('#bcRefresh').screenshot({ path: `${OUT}/v152_refresh_pill.png` }).catch(() => {});
 await page.unroute('**/api/infoblast**');
 await page.waitForFunction(() => !document.querySelector('#bcRefresh').hasAttribute('loading'), null, { timeout: 10000 });

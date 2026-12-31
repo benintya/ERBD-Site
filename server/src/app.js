@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { readFileSync } from 'node:fs';
 import multer from 'multer';
@@ -114,7 +115,7 @@ app.get('/api/cron/daily', wrap(async (req, res) => {
 
 // the site's logo (top bar, sign-in page): public, so the sign-in page shows it too. 204 = use the built-in one.
 app.get('/api/site-logo', wrap(async (req, res) => {
-  const a = await (await store()).getAsset('siteLogo');
+  const a = await (await store()).getAsset(req.query.dark === '1' ? 'siteLogoDark' : 'siteLogo'); // ?dark=1: the dark-mode logo
   if (!a) return res.status(204).end();
   res.set({ 'Content-Type': a.mime, 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' });
   res.send(a.bytes);
@@ -141,7 +142,7 @@ export async function getLoaderYear() { return (await (await store()).getSetting
 async function publicConfig(req) {
   const s = await store();
   const { signers, links } = await s.getConfig();
-  return { signers, links, packages: await getPackages(), wall: await getWall(), theme: await getTheme(), functionals: await getFunctionals(), momRoles: await getMomRoles(), customForm: await getCustomForm(), templates: await templateVersions(), mktMessages: await getMktMessages(), siteLogo: (await s.getSetting('siteLogoV')) || 0, loaderYear: await getLoaderYear(), igMentionsShow: !!(await s.getSetting('igMentionsShow')), themesOff: !!(await s.getSetting('themesOff')), devMode: isDevMode(req), role: req.session.role, storage: { kind: s.kind, persistent: s.persistent } };
+  return { signers, links, packages: await getPackages(), wall: await getWall(), theme: await getTheme(), functionals: await getFunctionals(), momRoles: await getMomRoles(), customForm: await getCustomForm(), templates: await templateVersions(), mktMessages: await getMktMessages(), siteLogo: (await s.getSetting('siteLogoV')) || 0, siteLogoDark: (await s.getSetting('siteLogoDarkV')) || 0, loaderYear: await getLoaderYear(), leaderboardView: (await s.getSetting('leaderboardView')) === 'national' ? 'national' : 'lc', igMentionsShow: !!(await s.getSetting('igMentionsShow')), themesOff: !!(await s.getSetting('themesOff')), devMode: isDevMode(req), role: req.session.role, storage: { kind: s.kind, persistent: s.persistent } };
 }
 /* ER / BD packages (developers edit them in Settings) and the partner logo wall heading */
 async function getPackages() { return withDefaultMirrors((await (await store()).getSetting('packages')) || DEFAULT_PACKAGES); }
@@ -1108,6 +1109,38 @@ app.put('/api/stamp', auth.requireDeveloper, logoUpload.single('file'), wrap(asy
   res.json({ ok: true });
 }));
 
+// Notifications anyone signed in can post (Settings → Notifications): a message, who sent it, and a deadline after
+// which it disappears by itself. Developers can remove one early.
+async function activeNotices(s) {
+  const now = Date.now();
+  return ((await s.getSetting('notices')) || []).filter((n) => Date.parse(n.until) > now);
+}
+app.get('/api/notices', wrap(async (req, res) => res.json({ ok: true, notices: await activeNotices(await store()) })));
+app.post('/api/notices', wrap(async (req, res) => {
+  const text = String(req.body?.text || '').trim().slice(0, 280);
+  const until = Date.parse(req.body?.until || '');
+  if (!text) throw new BadRequest('Write the notification.');
+  if (!until || until <= Date.now()) throw new BadRequest('Give a deadline in the future: the notification disappears after it.');
+  if (until > Date.now() + 60 * 86400e3) throw new BadRequest('Keep the deadline within 60 days.');
+  const s = await store(); const by = await auth.actor(req);
+  const n = { id: randomUUID(), text, by: by.name, at: new Date().toISOString(), until: new Date(until).toISOString() };
+  await s.setSetting('notices', [...(await activeNotices(s)), n], by);
+  await s.audit(by, 'notice', 'notice', n.id, `Notification until ${n.until.slice(0, 16)}: ${text.slice(0, 80)}`);
+  res.json({ ok: true, notice: n });
+}));
+app.delete('/api/notices/:id', auth.requireDeveloper, wrap(async (req, res) => {
+  const s = await store(); const list = await activeNotices(s); const n = list.find((x) => x.id === req.params.id);
+  await s.setSetting('notices', list.filter((x) => x.id !== req.params.id), await auth.actor(req));
+  if (n) await s.audit(await auth.actor(req), 'notice-remove', 'notice', n.id, `Removed ${n.by}'s notification: ${n.text.slice(0, 80)}`);
+  res.json({ ok: true });
+}));
+// Which leaderboard view opens first on ExRep and MedApp: 'lc' (default) or 'national'. Developers set it.
+app.put('/api/leaderboard-view', auth.requireDeveloper, wrap(async (req, res) => {
+  const view = req.body?.view === 'national' ? 'national' : 'lc';
+  const s = await store(); await s.setSetting('leaderboardView', view, await auth.actor(req));
+  await s.audit(await auth.actor(req), 'leaderboard-view', 'setting', 'leaderboardView', `Leaderboards open on ${view === 'national' ? 'National' : 'LC'}`);
+  res.json({ ok: true, view });
+}));
 // The year on the Makara loading animation (developers set it under Site logo). Public: the sign-in screen shows it.
 app.put('/api/loader-year', auth.requireDeveloper, wrap(async (req, res) => {
   const year = String(req.body?.year ?? '').trim();
@@ -1118,14 +1151,16 @@ app.put('/api/loader-year', auth.requireDeveloper, wrap(async (req, res) => {
 }));
 app.put('/api/site-logo', auth.requireDeveloper, logoUpload.single('file'), wrap(async (req, res) => {
   const s = await store();
-  if (req.body?.reset === '1') { await s.deleteAsset('siteLogo'); await s.setSetting('siteLogoV', Date.now(), await auth.actor(req)); return res.json({ ok: true }); }
+  const dark = req.body?.variant === 'dark'; // the logo for dark mode (falls back to the normal one)
+  const key = dark ? 'siteLogoDark' : 'siteLogo'; const vKey = dark ? 'siteLogoDarkV' : 'siteLogoV';
+  if (req.body?.reset === '1') { await s.deleteAsset(key); await s.setSetting(vKey, dark ? 0 : Date.now(), await auth.actor(req)); return res.json({ ok: true }); }
   if (!req.file) throw new BadRequest('Attach the logo image.');
   let dim;
   try { dim = imageSize(req.file.buffer); } catch { throw new BadRequest('That file isn’t a readable image.'); }
   const mime = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' }[dim.type];
   if (!mime) throw new BadRequest('The logo has to be a PNG, JPG or WebP.');
-  await s.setAsset('siteLogo', { mime, bytes: req.file.buffer }, await auth.actor(req));
-  await s.setSetting('siteLogoV', Date.now(), await auth.actor(req));
+  await s.setAsset(key, { mime, bytes: req.file.buffer }, await auth.actor(req));
+  await s.setSetting(vKey, Date.now(), await auth.actor(req));
   res.json({ ok: true });
 }));
 

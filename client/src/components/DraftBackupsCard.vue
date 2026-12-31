@@ -1,4 +1,5 @@
 <script setup>
+import MkRefresh from './MkRefresh.vue';
 // Your drafts saved on the server (from every browser you use): bring one back as a new tab.
 import { computed, ref, watch } from 'vue';
 import { api } from '../api.js';
@@ -15,7 +16,7 @@ function restore(d) { if (restoreDraft(d) === 'full') msg.value = `You already h
 </script>
 <template>
   <div class="card" id="draftBackups">
-    <div class="tr-head"><h2>Draft backups</h2><button type="button" class="btn ghost small" @click="load">Refresh</button></div>
+    <div class="tr-head"><h2>Draft backups</h2><MkRefresh :run="load" /></div>
     <p class="sub">Your LoA, MoM and press release drafts are copied to the server every few minutes (and to the backup spreadsheet), so a crash or a cleared browser doesn’t lose them. Bring one back as a new tab.</p>
     <div v-if="err" class="msg err">{{ err }}</div>
     <p v-else-if="list && !list.length" class="hint">Nothing backed up yet.</p>

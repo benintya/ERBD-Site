@@ -260,6 +260,25 @@ node tools/render-test.js /tmp/check                    # optional: render sampl
 - IG Story: the story's title on top, fields in columns. IG Feed: posts and pages stay in step. Preview rail fades into
   the page. Settings: links, FGL links, passwords and templates laid out in order.
 
+## v1.54.0
+
+- **Leaderboards: LC or National** (ExRep, MedApp): an LC | National switch on the leaderboard.
+  - LC is as before (our members' podium).
+  - National shows the podium of the top 3 LCs, AIESEC in UI's rank ("#5 of 26"), and one column per LC (valid and sent; AIESEC in UI in yellow). The data is read LC by LC, with a line saying which LC it's on.
+  - Developers set which view opens first in Settings → Google & ESSM → Trackers → Leaderboard view. The default is LC. New route `PUT /api/leaderboard-view`.
+- **Loading**:
+  - MR, Database, SnD & FIN, Infoblasting, Support, ExRep, MedApp and Collabs show their loading screen the moment they open, with the Makara logo already drawn.
+  - One animation per screen: the per-line spinners are gone (a soft dot, a tick when done). The small "Loading …" line under the greeting has animated dots instead of a spinner.
+  - The opening loader is medium-sized.
+- **Refresh buttons**: every refresh button is the round Makara button (Database, speakers, Support cards, MoM/LoA trackers, MR board, IG mentions, press release requests, Settings cards). Infoblasting's is icon-only, at the right end of its row.
+- **Dark-mode logo**: Settings → Look → Site logo → "Logo in dark mode" (optional; without it, dark mode uses the normal logo). Served at `/api/site-logo?dark=1`.
+- **Pop-ups at the top right, under the top bar**:
+  - "Poor connection" now shows only when the server really doesn't answer: a failed or slow request triggers two quick checks of the server, and the pop-up appears only if those fail or are slow too. It has **Retry** (checks again and closes if fine) and **Refresh**.
+  - **Notifications**: anyone can post one in Settings → Notifications with a deadline (up to 60 days). Everyone sees it as a pop-up with who sent it until the deadline, and can hide it for themselves. Developers can remove one for everyone. Routes `GET/POST /api/notices`, `DELETE /api/notices/:id` (developer, audited).
+- **Phone layout**: no page is wider than the screen. Search boxes take their own row; section tabs scroll sideways; the Database stacks (partners, then speakers); speaker rows put PIC · event · date and the buttons under the name; MoM attendee fields, MKT story date/time and the letter trackers' controls fit.
+- **Speaker rows**: names keep at least ~170px, and when the speakers card is narrow (smaller laptop screens, phones) the name gets the full width with PIC · event · date and the buttons under it, so names are no longer cut to a few letters.
+- Tests: tools/e2e-v154.js; e2e-v150 and e2e-v152 updated.
+
 ## v1.53.0
 
 - **Overall NPS** (Database): one "Avg. NPS" capsule. Pointing at it shows "ER 9.33 | BD 9.2" in a bubble that floats over the page. Before, the ER/BD capsules slid out and made the buttons next to them jump to a second line; that moved the capsule away from the mouse, so it flickered.

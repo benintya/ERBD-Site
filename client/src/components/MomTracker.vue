@@ -1,4 +1,5 @@
 <script setup>
+import MkRefresh from './MkRefresh.vue';
 import StatusBadge from './StatusBadge.vue';
 // The latest 5 MoMs of a department in FGL's MoM Tracker, with their status (read live). Starts on your department.
 import { onMounted, ref, watch } from 'vue';
@@ -25,7 +26,7 @@ const STATUS = { approved: 'Approved', reviewed: 'Reviewed', waiting: 'Waiting f
     <div class="rl-head"><strong class="mt-head"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 3h9l4 4v14H6z" /><path d="M15 3v4h4M9 13l2 2 4-4" /></svg>Latest in the MoM Tracker</strong>
       <span class="mt-ctl">
         <select v-model="dept" id="momTrackerDept" aria-label="Department"><option v-for="t in TABS" :key="t" :value="t">{{ t }}</option></select>
-        <button type="button" class="btn ghost small icon-btn tr-refresh" :class="{ spinning: busy }" :disabled="busy" title="Refresh" aria-label="Refresh" @click="load"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5" /></svg></button>
+        <MkRefresh title="Refresh" :busy="!!(busy)" :run="load" />
       </span></div>
     <div v-if="err" class="hint">Couldn’t read the tracker right now ({{ err }}). Open it with the button above.</div>
     <div v-else-if="items && !items.length" class="hint">No MoMs in {{ dept }}’s tab yet.</div>

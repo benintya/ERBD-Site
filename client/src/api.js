@@ -7,23 +7,36 @@ export const identity = { nickname: '', fullName: '' };
 /** Called when the server says the session is gone (password changed, expired). Set by store.js. */
 export const hooks = { onSignedOut: () => {}, onRoleChanged: () => {} };
 
-/* Connection health: offline (browser says so), or poor (a request failed on the network, or our own
-   requests are slow). Shown as a notice by App.vue; clears itself once requests are quick again. */
+/* Connection health: offline (the browser says so), or poor. A failed or slow request only raises a suspicion:
+   the site then pings the server a couple of times, and says "Poor connection" only if those pings fail or are slow
+   too (so one slow Google read doesn't cry wolf). Shown as a pop-up by App.vue; clears once pings are quick again. */
 import { reactive } from 'vue';
-export const conn = reactive({ offline: typeof navigator !== 'undefined' && navigator.onLine === false, poor: false, at: 0, broken: '' });
+export const conn = reactive({ offline: typeof navigator !== 'undefined' && navigator.onLine === false, poor: false, at: 0, broken: '', checking: false });
 const SLOW_MS = 6000;
 let slowCount = 0;
-function markPoor() { conn.poor = true; conn.at = Date.now(); }
+async function ping(timeout = 5000) {
+  const t = performance.now(); const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = setTimeout(() => ctl?.abort(), timeout);
+  try { const r = await fetch('/api/health', { cache: 'no-store', signal: ctl?.signal }); return r.ok ? performance.now() - t : Infinity; } catch { return Infinity; } finally { clearTimeout(timer); }
+}
+/** Check the connection for real: two pings; poor only if both fail or take over 2.5 s. Returns true when it's fine. */
+export async function checkConnection() {
+  if (conn.checking) return !conn.poor;
+  conn.checking = true;
+  try {
+    const a = await ping(); const b = a < 2500 ? a : await ping();
+    const good = Math.min(a, b) < 2500;
+    if (good) { conn.poor = false; conn.offline = false; slowCount = 0; } else { conn.poor = true; conn.at = Date.now(); }
+    return good;
+  } finally { conn.checking = false; }
+}
+function markPoor() { if (!conn.poor) checkConnection(); }
 function markGood(ms) { if (ms < 2500) { slowCount = 0; if (conn.poor && Date.now() - conn.at > 8000) conn.poor = false; } }
 if (typeof window !== 'undefined') {
   window.addEventListener('offline', () => { conn.offline = true; });
-  window.addEventListener('online', () => { conn.offline = false; markPoor(); });
+  window.addEventListener('online', () => { conn.offline = false; checkConnection(); });
   // while it looks poor, check every 15 s whether the server answers quickly again
-  setInterval(async () => {
-    if (!conn.poor && !conn.offline) return;
-    const t = performance.now();
-    try { const r = await fetch('/api/health', { cache: 'no-store' }); if (r.ok) { conn.offline = false; const ms = performance.now() - t; if (ms < 2500) { conn.poor = false; slowCount = 0; } } } catch { /* still down */ }
-  }, 15000);
+  setInterval(() => { if (conn.poor || conn.offline) checkConnection(); }, 15000);
 }
 
 /* What's loading right now (GET requests), so tabs can say what they're waiting for. Finished ones stay a few

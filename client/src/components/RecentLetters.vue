@@ -1,4 +1,5 @@
 <script setup>
+import MkRefresh from './MkRefresh.vue';
 // The latest 5 submissions in FGL's Letter Tracker (its LoA tab), numbered or not. Starts on your department.
 import { onMounted, ref, watch } from 'vue';
 import StatusBadge from './StatusBadge.vue';
@@ -28,7 +29,7 @@ const TONE = { numbered: 'ok', returned: 'bad', waiting: 'info' };
       <span class="mt-ctl">
         <span class="seg mini" id="letterTrackerTab"><button v-for="x in ['LoA', 'Letters']" :key="x" type="button" :class="{ on: sheet === x }" @click="sheet = x">{{ x }}</button></span>
         <select v-model="dept" id="letterTrackerDept" aria-label="Department"><option v-for="t in TABS" :key="t" :value="t">{{ t }}</option></select>
-        <button type="button" class="btn ghost small icon-btn tr-refresh" :class="{ spinning: busy }" :disabled="busy" title="Refresh" aria-label="Refresh" @click="load"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5" /></svg></button>
+        <MkRefresh title="Refresh" :busy="!!(busy)" :run="load" />
       </span></div>
     <div v-if="err" class="hint">Couldn’t read the tracker right now ({{ err }}). Open it with the button above.</div>
     <div v-else-if="items && !items.length" class="hint">No {{ sheet === 'LoA' ? 'LoAs' : 'letters' }} from {{ dept }} in the tracker yet.</div>

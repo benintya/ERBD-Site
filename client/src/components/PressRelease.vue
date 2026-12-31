@@ -1,4 +1,5 @@
 <script setup>
+import MkRefresh from './MkRefresh.vue';
 // Press release requests: media slots (national's, synergy with AIESEC in Indonesia, or someone's own), drafts in tabs
 // (each written on our letterhead and sent as a Google Doc + a row in national's Press Release Request tab), and our requests.
 import { provide, ref, shallowRef, watch } from 'vue';
@@ -138,7 +139,7 @@ const STATUS_CLASS = (x) => (/published|finished/i.test(`${x.update} ${x.status}
         </div></div>
     </Teleport>
     <div class="card" data-sec="pr-requests">
-      <div class="tr-head"><h2>Our requests at national</h2><button type="button" class="btn ghost small" @click="loadRequests">Refresh</button></div>
+      <div class="tr-head"><h2>Our requests at national</h2><MkRefresh :run="loadRequests" /></div>
       <div v-if="reqErr" class="msg err">{{ reqErr }}</div>
       <div v-else-if="requests && !requests.length" class="hint">None yet.</div>
       <div class="pr-reqs">

@@ -14,6 +14,7 @@ import TemplatesCard from '../components/TemplatesCard.vue';
 import EssmCard from '../components/EssmCard.vue';
 import ThemeEditor from '../components/ThemeEditor.vue';
 import DraftBackupsCard from '../components/DraftBackupsCard.vue';
+import NoticesCard from '../components/NoticesCard.vue';
 import IgSettingsCard from '../components/IgSettingsCard.vue';
 import SupportTeamCard from '../components/SupportTeamCard.vue';
 import TermsLogCard from '../components/TermsLogCard.vue';
@@ -213,6 +214,7 @@ const fmt = (s) => new Date(s).toLocaleString('id-ID', { dateStyle: 'medium', ti
       </div>
       </div>
     </template>
+    <NoticesCard />
     <DraftBackupsCard :active="props.active" />
     <InfoCard />
     <div class="card" id="developerCard">
