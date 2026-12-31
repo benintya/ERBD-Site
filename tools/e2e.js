@@ -24,6 +24,10 @@ print('\\n'.join(out))`, f]).toString();
 const ok = (label, cond, extra = '') => console.log(`${cond ? 'PASS' : 'FAIL'}  ${label}${extra ? '  ' + extra : ''}`);
 
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+{ // older suites expect every developer card on one page: open developer settings on "All"
+  const seed = async (c) => { await c.addInitScript(() => { try { if (!localStorage.getItem('erbd.devTab')) localStorage.setItem('erbd.devTab', 'all'); } catch {} }); return c; };
+  const nc = browser.newContext.bind(browser); browser.newContext = async (o) => seed(await nc(o));
+  browser.newPage = async (o) => { const c = await browser.newContext(o); const pg = await c.newPage(); return pg; }; }
 const ctx = await browser.newContext({ acceptDownloads: true, viewport: { width: 1180, height: 950 }, permissions: ['clipboard-read', 'clipboard-write'] });
 await ctx.addInitScript(() => { try { sessionStorage.setItem('erbd.feedbackShown', '1'); } catch {} });
 const page = await ctx.newPage();
@@ -43,7 +47,7 @@ ok('wrong password shows tries left (and no terms)', /4 tries left/.test(await p
 await page.fill('#sitePassword', 'makaraerbd26'); await page.click('.overlay button[type=submit]');
 await page.waitForSelector('#termsDialog');
 ok('right password: the terms open (blurred behind), signed in your name, written as your own commitments', /I, Ben, hereby agree to keep confidential/.test(await page.textContent('#termsDialog'))
-  && /I understand that ERBD Site is an internal tool/.test(await page.textContent('#termsDialog'))
+  && /I will use ERBD Site only while I am a member/.test(await page.textContent('#termsDialog'))
   && /blur/.test(await page.locator('.terms-overlay').evaluate((e) => getComputedStyle(e).backdropFilter)) && await page.locator('#termsAccept').isDisabled());
 await page.locator('#termsDialog').screenshot({ path: `${OUT}/v1270_terms.png` });
 await page.check('#termsStatement'); await page.click('#termsAccept');

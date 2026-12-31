@@ -35,6 +35,10 @@ const sndMock = { ok: true, ym, items: [
   { tab: 'bd', row: 144, no: 1, name: 'Bank Jago', pic: 'Dea', status: 'Finish', start: 'JUN 26', end: 'AUG 26', endMonth: '2026-08', snd: true, finished: true, proof: '', checks: { newsletter: false, visit: false, invite: false, greeting: false, pps: true } }], errors: [] };
 
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+{ // older suites expect every developer card on one page: open developer settings on "All"
+  const seed = async (c) => { await c.addInitScript(() => { try { if (!localStorage.getItem('erbd.devTab')) localStorage.setItem('erbd.devTab', 'all'); } catch {} }); return c; };
+  const nc = browser.newContext.bind(browser); browser.newContext = async (o) => seed(await nc(o));
+  browser.newPage = async (o) => { const c = await browser.newContext(o); const pg = await c.newPage(); return pg; }; }
 const ctx = await browser.newContext({ viewport: { width: 1290, height: 860 } });
 await ctx.addInitScript(() => { try { sessionStorage.setItem('erbd.feedbackShown', '1'); } catch {} });
 const page = await ctx.newPage(); page.on('dialog', (d) => d.accept());
@@ -64,13 +68,9 @@ await page.click('nav button[data-tab="partners"]'); await page.waitForSelector(
 
 
 /* overall NPS: avg | ER | BD, no answer count */
-const segs = await page.$$eval('#partnerOverall .onps-seg', (s) => s.map((x) => [x.className, x.textContent.trim(), getComputedStyle(x).backgroundColor]));
-ok('partners’ overall: Avg. NPS | ER (green) | BD (purple), no “answers”', segs.length === 3 && /Avg\. NPS\s*9\.25/.test(segs[0][1]) && /9\.33$/.test(segs[1][1]) && /9\.23$/.test(segs[2][1])
-  && segs[1][2] === 'rgb(225, 233, 225)' && segs[2][2] === 'rgb(233, 227, 248)' && !/answers/.test(await page.textContent('#partnerOverall')), JSON.stringify(segs));
-ok('speakers’ overall: just the average', await page.locator('#speakerOverall .onps-seg').count() === 1 && /Avg\. NPS\s*8\.5/.test(await page.textContent('#speakerOverall')));
-await page.hover('#partnerOverall .onps-avg'); await page.waitForTimeout(400);
-const segBox = await page.$$eval('#partnerOverall .onps-seg', (s) => s.map((x) => { const r = x.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), Math.round(r.top)]; }));
-ok('…the capsules overlap in one row', segBox[1][0] < segBox[0][1] && segBox[2][0] < segBox[1][1] && segBox.every((b) => b[2] === segBox[0][2]), JSON.stringify(segBox));
+const ov = await page.evaluate(() => ({ segs: document.querySelectorAll('#partnerOverall .onps-seg').length, txt: document.querySelector('#partnerOverall .onps-avg').textContent, tip: document.querySelector('#partnerOverall .onps-tip')?.textContent.replace(/\s+/g, ' ').trim() }));
+ok('partners’ overall: one Avg. NPS capsule; the bubble holds “ER 9.33 | BD 9.23”', ov.segs === 1 && /Avg\. NPS\s*9\.25/.test(ov.txt) && /^ER 9\.33\s*\|\s*BD 9\.23$/.test(ov.tip) && !/answers/.test(await page.textContent('#partnerOverall')), JSON.stringify(ov));
+ok('speakers’ overall: just the average', await page.locator('#speakerOverall .onps-seg').count() === 1 && /Avg\. NPS\s*8\.5/.test(await page.textContent('#speakerOverall')) && !(await page.$('#speakerOverall .onps-tip')));
 
 /* panes fade while there's more below */
 const fade = await page.evaluate(() => { const m = getComputedStyle(document.querySelector('#pdMain')); return (m.maskImage || m.webkitMaskImage) || ''; });
@@ -90,7 +90,7 @@ await page.setViewportSize({ width: 1290, height: 860 }); await page.waitForTime
 /* speaker row */
 const mut = page.locator('#spList .sp-row[data-name="Mutiara Prahastuti"]');
 ok('speaker role in italic', await mut.locator('.sp-role').evaluate((e) => getComputedStyle(e).fontStyle) === 'italic');
-ok('…PIC first, then the date', /^\s*Nirwana\s*·\s*27 Jun 2026/.test(await mut.locator('.sp-inst').textContent()), await mut.locator('.sp-inst').textContent());
+ok('…PIC first, then the event and the date', /^\s*Nirwana\s*LC Initiatives\s*27 Jun 2026/.test(await mut.locator('.sp-what').textContent()), await mut.locator('.sp-what').textContent());
 await page.locator('#speakersCard').screenshot({ path: `${OUT}/v145_speakers.png` });
 await page.screenshot({ path: `${OUT}/v145_database.png` });
 

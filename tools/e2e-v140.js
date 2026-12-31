@@ -19,6 +19,10 @@ const ok = (label, cond, extra = '') => { console.log(`${cond ? 'PASS' : 'FAIL'}
 }
 
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+{ // older suites expect every developer card on one page: open developer settings on "All"
+  const seed = async (c) => { await c.addInitScript(() => { try { if (!localStorage.getItem('erbd.devTab')) localStorage.setItem('erbd.devTab', 'all'); } catch {} }); return c; };
+  const nc = browser.newContext.bind(browser); browser.newContext = async (o) => seed(await nc(o));
+  browser.newPage = async (o) => { const c = await browser.newContext(o); const pg = await c.newPage(); return pg; }; }
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 950 }, acceptDownloads: true });
 await ctx.addInitScript(() => { try { sessionStorage.setItem('erbd.feedbackShown', '1'); } catch {} });
 const page = await ctx.newPage(); page.on('dialog', (d) => d.accept());
@@ -76,6 +80,7 @@ async function addPartner(name) {
   await page.click('#newPartner'); await page.click('#pCategory button:has(span:text-is("Media partner"))');
   await page.fill('#pName', name); await page.selectOption('#pGroup', 'media'); await page.fill('#pResearch', '2026-11-30');
   await page.setInputFiles('.logo-slot[data-variant=color] input[type=file]', 'client/public/logo.png'); await page.waitForSelector('.logo-slot[data-variant=color] .ls-stage img');
+  await page.check('#p_contractSigned').catch(() => {}); // a signed LoA, so it counts as an active partner (v1.53)
   await page.click('#savePartner'); await page.waitForSelector('#partnerGrid');
 }
 await addPartner('Alpha Media'); await addPartner('Beta Media');

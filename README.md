@@ -260,6 +260,18 @@ node tools/render-test.js /tmp/check                    # optional: render sampl
 - IG Story: the story's title on top, fields in columns. IG Feed: posts and pages stay in step. Preview rail fades into
   the page. Settings: links, FGL links, passwords and templates laid out in order.
 
+## v1.53.0
+
+- **Overall NPS** (Database): one "Avg. NPS" capsule. Pointing at it shows "ER 9.33 | BD 9.2" in a bubble that floats over the page. Before, the ER/BD capsules slid out and made the buttons next to them jump to a second line; that moved the capsule away from the mouse, so it flickered.
+- **Infoblasting**: the current week has a small green dot instead of a "This week" pill.
+- **Market Research**: the search box, filter, refresh (now the round Makara button) and "+ New research" share one height and centre line. "Do not approach" is a dark outlined chip with a no-entry icon and a count bubble ("Rejected" keeps its red, with a ✕ icon).
+- **Makara loader**: opening the site fades out to the sign-in. The yellow curtain opens only once, after the T&C and key. The logo sits a little higher, so it and the status lines under it are centred together.
+- **Database layout**: partners get about two thirds of the width, speakers one third. A speaker row is name (role, company, expertise) | "PIC · event · date" above the buttons. A long name ends with "…", and pointing at it shows the whole name.
+- **Partners are Inactive without a signed LoA**: no contract (LoA) link and "LoA signed" not ticked → Inactive (on the site and in the Google Sheet backup). With either one, Active until the partnership's end date. New "LoA signed" tick under the contract link in the partner form. In ESSM: site-made partners get the same Active/Inactive; ESSM's "Contract signed" tick (AQ for ER, AZ for BD) is read on import and ticked from the site when it's signed, never unticked from the site; a partner that came from ESSM with no signed LoA on the site keeps ESSM's own Active/Inactive.
+- **Terms & Conditions**: commitments only (no "I understand that…" explanations). New version `2026-12-31.1`, so everyone agrees once more.
+- **Developer mode**: Development mode and Maintenance are switches in the floating panel, above the changes and Exit developer mode (the maintenance end time opens from "until…"). Developer settings come in tabs: Google & ESSM · Members & access · Partners & messages · Documents · Look · Activity log · All. The last tab is remembered.
+- Tests: tools/e2e-v153.js. Older suites open developer settings on "All"; e2e-v140/143/145/146/147/partners/occasions/v151 updated.
+
 ## v1.52.0
 
 - **Makara loading animation** (from the Makara 2026 loading set, `client/src/makara/makara-loading.js`):

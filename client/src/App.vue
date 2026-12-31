@@ -370,7 +370,7 @@ onMounted(async () => {
   </div>
 
   <!-- the Makara loading animation: opening the site, checking the sign-in, and signing in -->
-  <makara-page id="pageLoader" :loading="pageLoading" :year="loaderYear" min="1100">
+  <makara-page id="pageLoader" :loading="pageLoading" :year="loaderYear" :fade="!auth.role || null" min="1100">
     <ul v-if="pageSay.length" class="mk-say"><li v-for="it in pageSay" :key="it.id" :class="{ done: it.done }">{{ it.done ? '✓ ' + it.label.charAt(0).toUpperCase() + it.label.slice(1) : `Loading ${it.label}…` }}</li></ul>
     <span v-else-if="auth.role">Signing you in…</span><span v-else>Opening ERBD Site…</span>
   </makara-page>

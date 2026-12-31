@@ -37,6 +37,10 @@ const sndMock = { ok: true, ym, items: [
   { tab: 'bd', row: 144, no: 1, name: 'Bank Jago', pic: 'Dea', status: 'Finish', start: 'JUN 26', end: 'AUG 26', endMonth: '2026-08', snd: true, finished: true, proof: '', checks: { newsletter: false, visit: false, invite: false, greeting: false, pps: true } }], errors: [] };
 
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+{ // older suites expect every developer card on one page: open developer settings on "All"
+  const seed = async (c) => { await c.addInitScript(() => { try { if (!localStorage.getItem('erbd.devTab')) localStorage.setItem('erbd.devTab', 'all'); } catch {} }); return c; };
+  const nc = browser.newContext.bind(browser); browser.newContext = async (o) => seed(await nc(o));
+  browser.newPage = async (o) => { const c = await browser.newContext(o); const pg = await c.newPage(); return pg; }; }
 const ctx = await browser.newContext({ viewport: { width: 1290, height: 860 } });
 await ctx.addInitScript(() => { try { sessionStorage.setItem('erbd.feedbackShown', '1'); } catch {} });
 const page = await ctx.newPage(); page.on('dialog', (d) => d.accept());
@@ -72,11 +76,11 @@ await page.click('nav button[data-tab="partners"]'); await page.waitForSelector(
 await page.waitForSelector('#partnerOverall:not(.none)');
 /* NPS: ER / BD labelled, shown whole on hover */
 await page.hover('#partnerOverall .onps-avg'); await page.waitForTimeout(350);
-const seg = await page.$$eval('#partnerOverall .onps-seg', (s) => s.map((x) => { const c = getComputedStyle(x); return [x.textContent.replace(/\s+/g, ' ').trim(), c.borderTopWidth, c.borderRightWidth, Math.round(x.scrollWidth - x.clientWidth)]; }));
-ok('NPS on hover: “ER 9.33” and “BD 9.23” with closed borders', seg.length === 3 && /^ER ?9\.33$/.test(seg[1][0]) && /^BD ?9\.23$/.test(seg[2][0]) && seg.every((x) => x[1] === '2px' && x[2] === '2px' && x[3] <= 0), JSON.stringify(seg));
+const tipTxt = (await page.textContent('#partnerOverall .onps-tip')).replace(/\s+/g, ' ').trim();
+ok('NPS on hover: “ER 9.33 | BD 9.23”', /^ER 9\.33\s*\|\s*BD 9\.23$/.test(tipTxt), tipTxt);
 await page.locator('#partnerOverall').screenshot({ path: `${OUT}/v147_nps.png` });
 await page.mouse.move(5, 500); await page.waitForTimeout(300);
-ok('…hidden again when you move away', await page.locator('#partnerOverall .onps-er').isHidden());
+ok('…hidden again when you move away', await page.evaluate(() => getComputedStyle(document.querySelector('#partnerOverall .onps-tip')).opacity) === '0');
 const wr = await page.evaluate(() => { const e = document.querySelector('#wallMode').getBoundingClientRect(), r = document.querySelector('#wallRefresh').getBoundingClientRect(); return r.left > e.right && Math.abs((r.top + r.bottom) / 2 - (e.top + e.bottom) / 2) < 4; });
 ok('a refresh button to the right of Edit wall', wr);
 const before = posts.scoresHits || 0;

@@ -9,7 +9,7 @@
 // since the site last wrote it, so whatever people typed in other cells stays. The row is found again by name if
 // rows were inserted or moved.
 import { callScript, getSync } from './sheetSync.js';
-import { essmGroupLabel, groupTab, PROJECT_SUPPORT, PROJECT_SUPPORT_BD, BD_STEPS, contractStatus, todayJakarta, mrTotal } from '../../shared/partners.js';
+import { essmGroupLabel, groupTab, PROJECT_SUPPORT, PROJECT_SUPPORT_BD, BD_STEPS, contractStatus, isInactive, loaSigned, todayJakarta, mrTotal } from '../../shared/partners.js';
 import { bestMatch, normalizeName } from '../../shared/match.js';
 
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -41,6 +41,10 @@ export function parseEssm(values) {
 }
 const cap = (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
 
+// ESSM's Active/Inactive: Inactive when the partnership ended or (for partners made on the site) there's no signed
+// LoA. A partner that came from ESSM without a signed LoA on the site keeps ESSM's own status (null = leave the cell),
+// because ESSM may have the signature the site doesn't know about yet.
+const essmStatus = (p) => (contractStatus(p) === 'ended' ? 'Inactive' : !loaSigned(p) ? (p.fromEssm ? null : 'Inactive') : 'Active');
 /** The cells from column C to AV for one partner period. null = leave the cell alone (formulas). */
 export function essmRow(p, start, { reraise = false } = {}) {
   const contact = (p.contacts || []).find((c) => c.role === 'representative') || (p.contacts || [])[0] || {};
@@ -52,7 +56,7 @@ export function essmRow(p, start, { reraise = false } = {}) {
   set(17, contact.name || ''); set(18, contact.email || '-'); set(19, contact.phone ? `'${contact.phone}` : '');
   set(20, p.marketResearchDate || '');
   set(22, reraise ? 'Re-raise' : 'New Sales');
-  set(24, contractStatus(p) === 'ended' ? 'Inactive' : 'Active');
+  set(24, essmStatus(p)); // Y
   set(26, p.outreach === 'passive' ? 'Passive' : p.outreach === 'active' ? 'Active' : '');
   [p.mrValues, p.mrVision, p.mrFocus, p.mrProgram].forEach((x, i) => set(29 + i, x ?? ''));
   set(35, !!p.marketResearchDate); // AI Research done
@@ -60,7 +64,7 @@ export function essmRow(p, start, { reraise = false } = {}) {
   set(38, p.proposalLink ? 'Here' : ''); // AL
   set(39, !!p.momLink); // AM Sales meeting
   set(42, p.momLink ? 'Here' : ''); // AP
-  set(43, true); // AQ Contract signed (there is an LoA period)
+  set(43, loaSigned(p) || null); // AQ Contract signed: ticked when the site has an LoA link or “LoA signed”; never unticked from here
   set(46, p.contractLink ? 'Here' : ''); // AT
   set(47, mon3(start)); set(48, mon3(p.contractEnd)); // AU, AV
   const links = {};
@@ -82,7 +86,7 @@ export function bdRow(p, start, { reraise = false } = {}) {
   set(14, contact.name || ''); set(15, contact.email || '-'); set(16, contact.phone ? `'${contact.phone}` : ''); // N–P
   set(17, p.picAiesec || ''); set(18, p.marketResearchDate || ''); // Q, R
   set(20, reraise ? 'Re-raise' : 'New Sales'); // T
-  set(22, contractStatus(p) === 'ended' ? 'Inactive' : 'Active'); // V
+  set(22, essmStatus(p)); // V
   set(24, p.outreach === 'passive' ? 'Passive' : p.outreach === 'active' ? 'Active' : ''); // X
   [p.mrValues, p.mrVision, p.mrFocus, p.mrProgram].forEach((x, i) => set(27 + i, x ?? '')); // AA–AD
   // the sales checklist: AI outreaching, AL reply, AO proposal (+AR link), AS meeting (+AV link), AW follow-up, AZ signed (+BC, BD links)
@@ -92,7 +96,7 @@ export function bdRow(p, start, { reraise = false } = {}) {
   set(41, did('bdProposal') || !!p.proposalLink); link(44, p.proposalLink);
   set(45, did('bdMeeting') || !!p.momLink); link(48, p.momLink);
   set(49, did('bdFollowUp'));
-  set(52, true); link(55, p.contractLink); link(56, p.invoiceLink); // signed: there is an LoA period
+  set(52, loaSigned(p) || null); link(55, p.contractLink); link(56, p.invoiceLink); // AZ signed: ticked when signed; never unticked from here
   set(57, mon3(start)); set(58, mon3(p.contractEnd)); // BE, BF
   PROJECT_SUPPORT_BD.forEach((x, i) => set(60 + i, (p.finalSupport || []).includes(x))); // BH–BP
   return { values: v, links, mrTotal: mrTotal(p) };

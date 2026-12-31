@@ -25,6 +25,8 @@ const shown = computed(() => {
   return [...list].sort(by);
 });
 const today = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+// a long name is cut with …; pointing at it shows the whole name in a bubble
+const markCut = (e) => { const el = e.currentTarget; el.classList.toggle('cut', el.scrollWidth > el.clientWidth + 1); };
 const fmtDay = (iso) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 async function refresh() { await Promise.all([loadSpeakers(true), loadScores(true)]); }
 
@@ -111,10 +113,12 @@ function survey(x) { const d = draft('speaker', { name: x.name.split(' ')[0], ev
       <ol v-else-if="shown.length" class="sp-list" id="spList">
         <li v-for="(x, i) in shown" :key="x.id" class="sp-row" :data-name="x.name" :class="{ due: x.date === today() }">
           <span class="sp-no">{{ i + 1 }}.</span>
-          <div class="sp-who"><b>{{ x.name }}</b><span v-if="x.role" class="sp-role">{{ x.role }}</span>
+          <div class="sp-who"><b class="sp-name" :data-full="x.name" @mouseenter="markCut">{{ x.name }}</b><span v-if="x.role" class="sp-role">{{ x.role }}</span>
             <span v-if="x.institution && x.institution !== '-'" class="sp-co">{{ x.institution }}</span><span v-if="x.expertise" class="sp-exp" :title="`Expertise: ${x.expertise}`">{{ x.expertise }}</span></div>
-          <div class="sp-what"><span>{{ x.event }}</span>
-            <span class="sp-inst"><template v-if="x.pic"><span class="sp-pic" :title="`PIC: ${x.pic}`"><svg viewBox="0 0 24 24" width="12" height="12" aria-label="PIC"><circle cx="12" cy="8" r="3.5" /><path d="M5 20c1-4 4-6 7-6s6 2 7 6" /></svg>{{ x.pic }}</span><span class="sp-dot"> · </span></template>{{ fmtDay(x.date) }}</span></div>
+          <div class="sp-side">
+          <div class="sp-what" :title="[x.pic && `PIC: ${x.pic}`, x.event, fmtDay(x.date)].filter(Boolean).join(' · ')">
+            <span v-if="x.pic" class="sp-pic"><svg viewBox="0 0 24 24" width="12" height="12" aria-label="PIC"><circle cx="12" cy="8" r="3.5" /><path d="M5 20c1-4 4-6 7-6s6 2 7 6" /></svg>{{ x.pic }}</span>
+            <span v-if="x.event" class="sp-evt">{{ x.event }}</span><span v-if="x.date" class="sp-date">{{ fmtDay(x.date) }}</span></div>
           <div class="sp-acts">
             <NpsBadge :data="scoreOf(x)" speaker class="sp-nps" :title="scoreOf(x) ? undefined : 'NPS: no survey answer yet'" empty-title="NPS: no survey answer yet" />
             <span class="sp-contact">
@@ -137,6 +141,7 @@ function survey(x) { const d = draft('speaker', { name: x.name.split(' ')[0], ev
               <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" /></svg></button>
             <button type="button" class="sp-survey" :class="{ now: x.date === today() }" :title="x.date === today() ? 'Their event is today: send the speaker survey' : 'Send the speaker survey'" @click="survey(x)">
               <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M21 3 10 14M21 3l-7 18-4-7-7-4z" /></svg>{{ x.date === today() ? 'Today' : 'Survey' }}</button>
+          </div>
           </div>
         </li>
       </ol>

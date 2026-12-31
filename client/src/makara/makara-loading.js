@@ -183,12 +183,14 @@ class Page extends Loader {
 :host([contained]){position:absolute;z-index:1;touch-action:auto}
 :host([contained]:not([data-s=out])){pointer-events:none}
 :host([data-s=gone]){display:none}
-:host([data-s=out]){pointer-events:none} /* ERBD: the page underneath can be used while it tears open */
+:host([data-s=out]),:host([data-s=fade]){pointer-events:none}
+/* ERBD: a quiet exit (fade) when the page underneath is only the sign-in; the tear-open is kept for entering the site */
+:host([data-s=fade]){opacity:0;transition:opacity .35s ease} /* ERBD: the page underneath can be used while it tears open */
 .bg,.panels,.panel{position:absolute;inset:0}
 .bg{background:var(--p)}
 :host([clear]) .bg{background:none}
-.logo{position:absolute;left:50%;top:50%;width:var(--size,min(72vw,64vh,430px));aspect-ratio:1;translate:-50% -50%;overflow:visible}
-:host([contained]) .logo{width:100%;height:100%;aspect-ratio:auto}
+.logo{position:absolute;left:50%;top:calc(50% - var(--lift,44px));width:var(--size,min(72vw,64vh,430px));aspect-ratio:1;translate:-50% -50%;overflow:visible}
+:host([contained]) .logo{width:100%;height:100%;aspect-ratio:auto;top:50%}
 .y{fill:var(--y)}.k{fill:var(--k)}.line{stroke-width:12.5}
 .plug{opacity:0}
 .arc{stroke-dasharray:1 2}
@@ -201,7 +203,7 @@ class Page extends Loader {
 .left .grow{animation-delay:.38s}.right .grow{animation-delay:.72s}
 @keyframes grow{from{transform:scale(0) rotate(-50deg)}}
 .yr{font-family:var(--mk-font,"Montserrat",system-ui,sans-serif);font-weight:800;font-size:104px}
-.say{position:absolute;left:50%;top:calc(50% + var(--size,min(72vw,64vh,430px))/2 + 18px);translate:-50% 0;width:min(92vw,520px);text-align:center;
+.say{position:absolute;left:50%;top:calc(50% - var(--lift,44px) + var(--size,min(72vw,64vh,430px))/2 + 18px);translate:-50% 0;width:min(92vw,520px);text-align:center;
   color:var(--k);font:600 15px/1.45 var(--mk-font,"Montserrat",system-ui,sans-serif);transition:opacity .15s}
 :host([contained]) .say,:host([data-s=out]) .say{display:none}
 .word{animation:rise .5s .62s cubic-bezier(.2,1,.3,1) backwards}.word .y{animation:rise .5s .8s cubic-bezier(.2,1,.3,1) backwards}
@@ -283,6 +285,7 @@ class Page extends Loader {
     this.timer = setTimeout(() => {
       const r = this.$('.logo').getBoundingClientRect(), w = Math.min(r.width, r.height);
       this.style.setProperty('--r0', w * .475 + 'px');
+      if (this.hasAttribute('fade')) { this.dataset.s = 'fade'; this.timer = setTimeout(() => { this.dataset.s = 'gone'; this.dispatchEvent(new Event('done')); }, 400); return; }
       this.dataset.s = 'out';
       this.timer = setTimeout(() => { this.dataset.s = 'gone'; this.dispatchEvent(new Event('done')); }, 1500);
     }, wait);

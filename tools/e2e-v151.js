@@ -4,6 +4,10 @@ import { chromium } from '/opt/npm-tools/node_modules/playwright/index.mjs';
 const BASE = process.argv[2]; const OUT = process.argv[3] || '/tmp/e2e';
 let fails = 0; const ok = (l, c, x = '') => { console.log(`${c ? 'PASS' : 'FAIL'}  ${l}${x ? '  ' + x : ''}`); if (!c) fails++; };
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+{ // older suites expect every developer card on one page: open developer settings on "All"
+  const seed = async (c) => { await c.addInitScript(() => { try { if (!localStorage.getItem('erbd.devTab')) localStorage.setItem('erbd.devTab', 'all'); } catch {} }); return c; };
+  const nc = browser.newContext.bind(browser); browser.newContext = async (o) => seed(await nc(o));
+  browser.newPage = async (o) => { const c = await browser.newContext(o); const pg = await c.newPage(); return pg; }; }
 const wait = (ms) => new Promise((z) => setTimeout(z, ms));
 
 /* the server can't be reached for the sign-in type: say so, never show the password form by guessing */
@@ -37,7 +41,7 @@ ok('first screen: the button says Next (the terms come after)', /Next/.test(awai
 await page.click('.overlay button[type=submit]'); await page.waitForSelector('#termsDialog');
 const txt = await page.textContent('#termsDialog');
 ok('T&C open after the password, greeting and signed with the nickname', /Hi Ben, the password is right/.test(txt) && /I, Ben, hereby agree/.test(txt));
-ok('T&C read as first-person commitments ("I understand…", "I will…")', /I understand that ERBD Site is/.test(txt) && /I will keep my key/.test(txt) && !/Only current members of AIESEC in UI who were/.test(txt));
+ok('T&C are commitments only ("I will…"), no "I understand that…" explanations', /I will keep my key/.test(txt) && !/I understand that/.test(txt) && !/What this site is/.test(txt));
 await page.screenshot({ path: `${OUT}/v151_terms.png` });
 await page.check('#termsStatement'); await page.click('#termsAccept');
 await page.waitForSelector('#pageLoader[loading] .mk-say', { timeout: 3000 }).catch(() => {});

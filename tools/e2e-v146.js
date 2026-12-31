@@ -36,6 +36,10 @@ const sndMock = { ok: true, ym, items: [
   { tab: 'bd', row: 144, no: 1, name: 'Bank Jago', pic: 'Dea', status: 'Finish', start: 'JUN 26', end: 'AUG 26', endMonth: '2026-08', snd: true, finished: true, proof: '', checks: { newsletter: false, visit: false, invite: false, greeting: false, pps: true } }], errors: [] };
 
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+{ // older suites expect every developer card on one page: open developer settings on "All"
+  const seed = async (c) => { await c.addInitScript(() => { try { if (!localStorage.getItem('erbd.devTab')) localStorage.setItem('erbd.devTab', 'all'); } catch {} }); return c; };
+  const nc = browser.newContext.bind(browser); browser.newContext = async (o) => seed(await nc(o));
+  browser.newPage = async (o) => { const c = await browser.newContext(o); const pg = await c.newPage(); return pg; }; }
 const ctx = await browser.newContext({ viewport: { width: 1290, height: 860 } });
 await ctx.addInitScript(() => { try { sessionStorage.setItem('erbd.feedbackShown', '1'); } catch {} });
 const page = await ctx.newPage(); page.on('dialog', (d) => d.accept());
@@ -69,11 +73,12 @@ await page.click('nav button[data-tab="partners"]'); await page.waitForSelector(
 
 /* overall NPS: ER and BD only on hover, right by Edit wall */
 await page.waitForSelector('#partnerOverall:not(.none)');
-const hid = await page.evaluate(() => [...document.querySelectorAll('#partnerOverall .onps-er, #partnerOverall .onps-bd')].map((x) => [getComputedStyle(x).opacity, Math.round(x.getBoundingClientRect().width)]));
-ok('ER and BD scores are hidden until you point at the average', hid.every((h) => h[1] <= 1), JSON.stringify(hid));
+const box0 = await page.evaluate(() => { const r = document.querySelector('#partnerOverall').getBoundingClientRect(); return [Math.round(r.width), getComputedStyle(document.querySelector('#partnerOverall .onps-tip')).opacity]; });
+ok('ER and BD scores are hidden until you point at the average', box0[1] === '0', JSON.stringify(box0));
 await page.hover('#partnerOverall .onps-avg'); await page.waitForTimeout(400);
-const shownSegs = await page.evaluate(() => [...document.querySelectorAll('#partnerOverall .onps-er, #partnerOverall .onps-bd')].map((x) => [getComputedStyle(x).opacity, Math.round(x.getBoundingClientRect().width), x.textContent.trim()]));
-ok('…pointing at it slides them out (green ER 9.33, purple BD 9.23)', shownSegs.every((h) => h[0] === '1' && h[1] > 30) && /9\.33$/.test(shownSegs[0][2]) && /9\.23$/.test(shownSegs[1][2]), JSON.stringify(shownSegs));
+const box1 = await page.evaluate(() => { const r = document.querySelector('#partnerOverall').getBoundingClientRect(); return [Math.round(r.width), getComputedStyle(document.querySelector('#partnerOverall .onps-tip')).opacity, document.querySelector('#editWall, #wallMode').getBoundingClientRect().top]; });
+const box1b = await page.evaluate(() => document.querySelector('#editWall, #wallMode').getBoundingClientRect().top);
+ok('…pointing at it shows the ER | BD bubble, and nothing around it moves', box1[1] === '1' && box1[0] === box0[0], JSON.stringify([box0, box1, box1b]));
 await page.mouse.move(5, 500); await page.waitForTimeout(400);
 const gap = await page.evaluate(() => Math.round(document.querySelector('#wallMode').getBoundingClientRect().left - document.querySelector('#partnerOverall').getBoundingClientRect().right));
 ok('…the score sits right by Edit wall', gap >= 0 && gap <= 20, String(gap));

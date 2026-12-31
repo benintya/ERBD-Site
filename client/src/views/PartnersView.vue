@@ -6,7 +6,7 @@ import FilterMenu from '../components/FilterMenu.vue';
 import { ref, computed, watch, onBeforeUnmount } from 'vue';
 import { api } from '../api.js';
 import { partners, loadPartners, isDeveloper, sessionTick, config, user, useLocal, pardatPrefill } from '../store.js';
-import { CONTACT_ROLES, CATEGORIES, EXCLUSIVE_SUGGESTIONS, LOGO_VARIANTS, STAKEHOLDER_GROUPS, OUTREACH, MR_SCORES, PROFILE_LINKS, BD_STEPS, PROJECT_SUPPORT_BD, supportStyle, supportOptions, groupTab, mrTotal, emptyProfile, emptyContact, emptyPartner, contractStatus, todayJakarta, checkPeriod, cleanPartner } from '@shared/partners.js';
+import { CONTACT_ROLES, CATEGORIES, EXCLUSIVE_SUGGESTIONS, LOGO_VARIANTS, STAKEHOLDER_GROUPS, OUTREACH, MR_SCORES, PROFILE_LINKS, BD_STEPS, isInactive, PROJECT_SUPPORT_BD, supportStyle, supportOptions, groupTab, mrTotal, emptyProfile, emptyContact, emptyPartner, contractStatus, todayJakarta, checkPeriod, cleanPartner } from '@shared/partners.js';
 import { bestMatch } from '@shared/match.js';
 import { emptyContentRequest } from '@shared/content.js';
 import { stage as queue, unstage, isPending, pendingOf, pending, diffCount, appliedTick } from '../devChanges.js';
@@ -64,16 +64,16 @@ const shown = computed(() => {
   const list = showRemoved.value ? removed.value : withPending.value;
   const out = list.filter((p) => {
     if (cat.value !== 'all' && (cat.value === 'none' ? p.category : p.category !== cat.value)) return false;
-    if (!showRemoved.value && status.value !== 'all' && (contractStatus(p) === 'ended') !== (status.value === 'inactive')) return false;
+    if (!showRemoved.value && status.value !== 'all' && (isInactive(p)) !== (status.value === 'inactive')) return false;
     if (reach.value !== 'all' && p.outreach !== reach.value) return false;
     const hay = [p.name, p.address, p.sectorEn, p.sectorId, p.exclusiveType, ...p.contacts.flatMap((c) => [c.name, c.email])].join(' ').toLowerCase();
     return words.every((w) => hay.includes(w));
   });
   // ended partners stay at the end of the list, whatever the order
-  return sortList(out, sortBy.value).sort((a, b) => (contractStatus(a) === 'ended') - (contractStatus(b) === 'ended'));
+  return sortList(out, sortBy.value).sort((a, b) => isInactive(a) - isInactive(b));
 });
 const statusCounts = computed(() => {
-  const ended = partners.value.filter((p) => contractStatus(p) === 'ended').length;
+  const ended = partners.value.filter((p) => isInactive(p)).length;
   return { active: partners.value.length - ended, inactive: ended };
 });
 const fmtDay = (d) => (d ? new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : ''); // 30 Jun 2027
@@ -85,6 +85,7 @@ const statusChip = (p) => {
   if (st === 'active') return { st, full, text: p.contractEnd ? `Active until ${fmtDay(p.contractEnd)}` : 'Active' };
   if (st === 'upcoming') return { st, full, text: `Starts ${fmtDay(p.contractStart)}` };
   if (st === 'ended') return { st, full, text: p.contractEnd ? `Ended ${fmtDay(p.contractEnd)}` : 'Ended (Inactive in ESSM)' };
+  if (st === 'unsigned') return { st: 'ended', full: 'No LoA link and “LoA signed” isn’t ticked. Add the contract (LoA) link or tick LoA signed to make it Active.', text: 'Inactive: no signed LoA' };
   if (p.fromEssm) return { st: 'unknown', full: 'From ESSM: contract dates not filled in yet', text: 'Dates unknown' };
   return null;
 };
@@ -117,7 +118,7 @@ onBeforeUnmount(() => clearInterval(timer));
 const wall = computed(() => config.wall || { year: new Date().getFullYear() + 1, title: 'Our {year} Partners' });
 // Only partners whose contract hasn't ended appear on the wall.
 const wallShown = computed(() => pendingOf('wall')?.payload || wall.value); // a developer's unapplied heading/year
-const current = computed(() => partners.value.filter((p) => contractStatus(p) !== 'ended'));
+const current = computed(() => partners.value.filter((p) => !isInactive(p)));
 // Edit mode (anyone, e.g. MKT): show only some groups / kinds, hide single partners, set the spacing. Kept in this browser.
 const wallMode = ref(false);
 const KINDS = [['media', 'Media partners'], ['sponsor', 'Sponsors'], ['exclusive', 'Exclusive partners']];
@@ -477,7 +478,8 @@ const cardLogo = (p) => pendingSave(p)?.payload.logos?.color?.url || (isPending(
         </template>
         <p v-if="essmLine" class="hint essm-line" id="pEssmLine">{{ essmLine }}</p>
         <div class="grid" style="margin-top:12px">
-          <div v-for="l in shownLinks" :key="l.id"><label>{{ l.label }}</label><input v-model="editing[l.id]" :id="'p_' + l.id" placeholder="https://drive.google.com/…"></div>
+          <div v-for="l in shownLinks" :key="l.id"><label>{{ l.label }}</label><input v-model="editing[l.id]" :id="'p_' + l.id" placeholder="https://drive.google.com/…">
+            <label v-if="l.id === 'contractLink'" class="check loa-signed"><input v-model="editing.contractSigned" type="checkbox" id="p_contractSigned"> LoA signed <span class="hint">(no link yet)</span></label></div>
         </div>
       </div>
 
@@ -668,7 +670,7 @@ const cardLogo = (p) => pendingSave(p)?.payload.logos?.color?.url || (isPending(
         <div v-if="msg" class="msg" :class="msg.ok ? 'ok' : 'err'">{{ msg.text }}</div>
 
         <div class="pgrid" id="partnerGrid" v-if="shown.length">
-          <article v-for="p in shown" :key="p.id || p._tmp" class="pcard" :class="{ ended: contractStatus(p) === 'ended', unapplied: isUnapplied(p), removing: willRemove(p) || removedAction(p) }" :data-name="p.name" tabindex="0"
+          <article v-for="p in shown" :key="p.id || p._tmp" class="pcard" :class="{ ended: isInactive(p), unapplied: isUnapplied(p), removing: willRemove(p) || removedAction(p) }" :data-name="p.name" tabindex="0"
             @click="!showRemoved && startEdit(p)" @keydown.enter="!showRemoved && startEdit(p)">
             <div v-if="p.reraiseCount" class="rr-ribbon" :title="`Re-raised ${p.reraiseCount} time${p.reraiseCount === 1 ? '' : 's'}`"><span>Re-raised {{ p.reraiseCount }}x</span></div>
             <div class="pcard-logo">

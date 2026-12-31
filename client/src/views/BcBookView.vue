@@ -110,7 +110,7 @@ const fmtDay = (d) => `${DAY[new Date(`${d}T00:00:00Z`).getUTCDay()]}, ${Number(
     <div v-if="weeks.length" ref="weeksEl" class="bc-weeks" :class="{ 'fade-r': weeksMore }" id="bcWeeks" role="tablist" aria-label="Weeks" @scroll.passive="onWeeksScroll">
       <button v-for="(w, wi) in weeks" :key="wi" type="button" role="tab" class="bc-wtab" :class="{ now: w.days.includes(today), on: sel === wi }"
         :aria-selected="sel === wi" :data-week="wi + 1" @click="sel = wi">
-        <span class="bc-wtab-top"><b>Week {{ wi + 1 }}</b><span v-if="w.days.includes(today)" class="pill ok">This week</span></span>
+        <span class="bc-wtab-top"><b>Week {{ wi + 1 }}</b><span v-if="w.days.includes(today)" class="bc-now" title="This week" role="img" aria-label="This week"></span></span>
         <span class="bc-wtab-range">{{ weekRange(w) }}</span>
       </button>
     </div>

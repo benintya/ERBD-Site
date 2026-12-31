@@ -100,7 +100,8 @@ export const PROFILE_LINKS = [
 export const emptyProfile = () => ({ picAiesec: '', projectSupport: [], mrValues: null, mrVision: null, mrFocus: null, mrProgram: null,
   proposalLink: '', momLink: '', contractLink: '', invoiceLink: '', igAccount: '', igAccounts: [], aliases: [],
   bdOutreach: false, bdReply: false, bdProposal: false, bdMeeting: false, bdFollowUp: false, finalSupport: [],
-  fromEssm: false, essmInactive: false }); // imported from ESSM (dates unknown); ESSM said Inactive
+  fromEssm: false, essmInactive: false, // imported from ESSM (dates unknown); ESSM said Inactive
+  contractSigned: false }); // the LoA is signed (ESSM's “Contract signed” tick)
 export const mrTotal = (p) => MR_SCORES.reduce((a, m) => a + (Number(p?.[m.id]) || 0), 0);
 const URL_RE = /^https?:\/\/\S+$/i;
 /** Clean the ESSM details: { profile } or { error }. */
@@ -137,19 +138,25 @@ export function cleanProfile(input = {}) {
   p.igAccounts = igs.slice(0, 10); p.igAccount = igs[0] || '';
   p.aliases = [...new Set((Array.isArray(input.aliases) ? input.aliases : String(input.aliases || '').split(','))
     .map((x) => s(x).slice(0, 120)).filter(Boolean))].slice(0, 10);
-  p.fromEssm = !!input.fromEssm; p.essmInactive = !!input.essmInactive;
+  p.fromEssm = !!input.fromEssm; p.essmInactive = !!input.essmInactive; p.contractSigned = !!input.contractSigned;
   return { profile: p };
 }
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 /** Today in Jakarta, as YYYY-MM-DD. */
 export const todayJakarta = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
-/** 'active' | 'upcoming' | 'ended' | 'none' (no contract dates). A contract counts through its end date. */
+/** 'active' | 'upcoming' | 'ended' | 'unsigned' | 'none' (no contract dates). A contract counts through its end date.
+ *  'unsigned': no LoA link and “LoA signed” isn't ticked, so the partner is Inactive until one of them is there
+ *  (then Active again, until the partnership ends). */
 export function contractStatus(p, today = todayJakarta()) {
+  if (p?.contractEnd && p.contractEnd < today) return 'ended';
+  if (!loaSigned(p)) return 'unsigned';
   if (!p?.contractStart && !p?.contractEnd) return p?.essmInactive ? 'ended' : 'none'; // dates unknown: ESSM's Active/Inactive
-  if (p.contractEnd && p.contractEnd < today) return 'ended';
   if (p.contractStart && p.contractStart > today) return 'upcoming';
   return 'active';
 }
+export const loaSigned = (p) => !!(p?.contractLink || p?.contractSigned);
+/** Inactive on the site and in ESSM: the partnership ended, or there's no signed LoA. */
+export const isInactive = (p, today) => ['ended', 'unsigned'].includes(contractStatus(p, today));
 /** Check a contract period: { error } or {}. */
 export function checkPeriod(start, end) {
   if (!ISO.test(start || '') || !ISO.test(end || '')) return { error: 'Give the contract start and end dates.' };

@@ -40,6 +40,7 @@ export function partnerFromEssm(cells, links = {}, monthFirst = false, tab = 'er
     MR_SCORES.forEach((m, i) => { p[m.id] = score(at(27 + i)); });
     p.bdOutreach = truthy(at(35)); p.bdReply = truthy(at(38)); p.bdProposal = truthy(at(41)); p.bdMeeting = truthy(at(45)); p.bdFollowUp = truthy(at(49));
     p.proposalLink = url(links[44]); p.momLink = url(links[48]); p.contractLink = url(links[55]); p.invoiceLink = url(links[56]);
+    p.contractSigned = truthy(at(52)); // AZ Contract signed
     p.finalSupport = PROJECT_SUPPORT_BD.filter((x, i) => truthy(at(60 + i)));
   } else {
     p.picAiesec = at(4);
@@ -51,6 +52,7 @@ export function partnerFromEssm(cells, links = {}, monthFirst = false, tab = 'er
     p.outreach = /^passive$/i.test(at(26)) ? 'passive' : /^active$/i.test(at(26)) ? 'active' : '';
     MR_SCORES.forEach((m, i) => { p[m.id] = score(at(29 + i)); });
     p.proposalLink = url(links[38]); p.momLink = url(links[42]); p.contractLink = url(links[46]);
+    p.contractSigned = truthy(at(43)); // AQ Contract signed
   }
   p.fromEssm = true;
   return p;

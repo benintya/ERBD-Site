@@ -33,6 +33,10 @@ const sndMock = { ok: true, ym, items: [
   { tab: 'bd', row: 144, no: 1, name: 'Bank Jago', pic: 'Dea', status: 'Finish', start: 'JUN 26', end: 'AUG 26', endMonth: '2026-08', snd: true, finished: true, proof: '', checks: { newsletter: false, visit: false, invite: false, greeting: false, pps: true } }], errors: [] };
 
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+{ // older suites expect every developer card on one page: open developer settings on "All"
+  const seed = async (c) => { await c.addInitScript(() => { try { if (!localStorage.getItem('erbd.devTab')) localStorage.setItem('erbd.devTab', 'all'); } catch {} }); return c; };
+  const nc = browser.newContext.bind(browser); browser.newContext = async (o) => seed(await nc(o));
+  browser.newPage = async (o) => { const c = await browser.newContext(o); const pg = await c.newPage(); return pg; }; }
 const ctx = await browser.newContext({ viewport: { width: 1290, height: 860 } });
 await ctx.addInitScript(() => { try { sessionStorage.setItem('erbd.feedbackShown', '1'); } catch {} });
 const page = await ctx.newPage(); page.on('dialog', (d) => d.accept());
@@ -64,7 +68,7 @@ ok('…SnD&FIN has its own icon (two hands with a checklist)', await page.locato
 const panes = await page.evaluate(() => { const m = document.querySelector('#pdMain').getBoundingClientRect(), a = document.querySelector('.pd-side').getBoundingClientRect(), sc = document.querySelector('#spScroll');
   return { mh: Math.round(m.height), ah: Math.round(a.height), mt: Math.round(m.top), at: Math.round(a.top), aw: Math.round(a.width), mainScroll: getComputedStyle(document.querySelector('#pdMain')).overflowY, spScroll: getComputedStyle(sc).overflowY, page: document.documentElement.scrollHeight - innerHeight }; });
 ok('partners and speakers: the same height, side by side, each scrolling on its own', Math.abs(panes.mh - panes.ah) <= 2 && Math.abs(panes.mt - panes.at) <= 6 && panes.mainScroll === 'auto' && panes.spScroll === 'auto', JSON.stringify(panes));
-ok('…the speaker side is wider (≥ 520px)', panes.aw >= 520, String(panes.aw));
+ok('…the speaker side is at least 420px (partners take the larger share since v1.53)', panes.aw >= 420, String(panes.aw));
 await page.evaluate(() => { document.querySelector('#pdMain').scrollTop = 900; document.querySelector('#pdMain').dispatchEvent(new Event('scroll')); }); await page.waitForTimeout(150);
 ok('…scrolling partners shows a back-to-top button', await page.locator('#pdTop').isVisible());
 await page.click('#pdTop'); await page.waitForTimeout(700);

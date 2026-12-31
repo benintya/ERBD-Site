@@ -28,6 +28,10 @@ const gas = http.createServer((req, res) => {
 const GAS = `http://127.0.0.1:${gas.address().port}/macros/s/test/exec`;
 
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+{ // older suites expect every developer card on one page: open developer settings on "All"
+  const seed = async (c) => { await c.addInitScript(() => { try { if (!localStorage.getItem('erbd.devTab')) localStorage.setItem('erbd.devTab', 'all'); } catch {} }); return c; };
+  const nc = browser.newContext.bind(browser); browser.newContext = async (o) => seed(await nc(o));
+  browser.newPage = async (o) => { const c = await browser.newContext(o); const pg = await c.newPage(); return pg; }; }
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
 await ctx.addInitScript(() => { try { sessionStorage.setItem('erbd.feedbackShown', '1'); } catch {} }); // no surprise pop-up mid-test
 const page = await ctx.newPage();
@@ -141,7 +145,7 @@ ok('setting it up syncs right away', /Last synced/.test(await page.textContent('
 got.length = 0;
 await page.evaluate(async () => {
   await fetch('/api/partners', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-User-Nickname': 'Ben' }, body: JSON.stringify({ partner: {
-    name: 'Sheet Co', stakeholderGroup: 'media', marketResearchDate: '2026-12-01', outreach: 'active', contractStart: '2026-12-01', contractEnd: '2027-11-30',
+    name: 'Sheet Co', stakeholderGroup: 'media', marketResearchDate: '2026-12-01', outreach: 'active', contractStart: '2026-12-01', contractEnd: '2027-11-30', contractSigned: true,
     bankAccount: '0012345678', contacts: [{ role: 'representative', name: 'Rina', gender: 'f', phone: '+62 812 1111 2222', email: 'rina@sheet.co' }] } }) });
 });
 for (let i = 0; i < 40 && !got.some((b) => b.partners.rows.some((r) => r[0] === 'Sheet Co')); i++) await page.waitForTimeout(150);

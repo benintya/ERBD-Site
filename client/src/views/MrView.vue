@@ -68,13 +68,16 @@ onMounted(() => { const m = location.hash.match(/^#mr=(\w+)/); if (m) openId.val
         <b class="fp-lab">Sort by</b>
         <div class="seg" id="mrSort"><button v-for="o in SORTS" :key="o.id" type="button" :class="{ on: sortBy === o.id }" :data-sort="o.id" @click="sortBy = o.id">{{ o.label }}</button></div>
       </FilterMenu>
-      <button type="button" class="icon-btn" title="Refresh" aria-label="Refresh" id="mrListRefresh" @click="load">⟳</button>
+      <makara-refresh icon class="mk-icon mr-refresh" title="Refresh" id="mrListRefresh" :loading="busy" @click="load">Refresh</makara-refresh>
       <button type="button" class="btn" id="mrNew" @click="startNew">+ New research</button>
     </div>
 
     <div class="mr-filters">
       <label class="check"><input v-model="showArchived" type="checkbox" id="mrShowArchived"> Archived ({{ archivedCount }})</label>
-      <span v-if="rejections.length" class="mr-rejstats" id="mrRejectStats"><span v-for="[k, n] in rejections" :key="k" class="mr-rejstat" :style="{ '--c': statusOf(k).color }"><i />{{ statusOf(k).label }} <b>{{ n }}</b></span></span>
+      <span v-if="rejections.length" class="mr-rejstats" id="mrRejectStats"><span v-for="[k, n] in rejections" :key="k" class="mr-rejstat" :class="k" :style="{ '--c': statusOf(k).color }" :title="`${n} ${statusOf(k).label.toLowerCase()}`">
+        <svg v-if="k === 'dna'" viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M5.8 5.8l12.4 12.4" /></svg>
+        <svg v-else viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9 9l6 6M15 9l-6 6" /></svg>
+        <span>{{ statusOf(k).label }}</span> <b>{{ n }}</b></span></span>
     </div>
 
     <p v-if="!busy && !shown.length" class="hint">{{ items.length ? 'No partner matches.' : 'No partners yet. Add the first one.' }}</p>

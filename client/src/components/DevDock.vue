@@ -1,8 +1,10 @@
 <script setup>
-// Floating panel for developers (bottom right): queued changes with Apply / Cancel all, and Exit developer mode.
+// Floating panel for developers (bottom right): Development mode and Maintenance switches, queued changes with
+// Apply / Cancel all, and Exit developer mode.
 import { ref } from 'vue';
 import { pending, totalChanges, applying, applyError, applyAll, cancelAll } from '../devChanges.js';
 import { exitDeveloper } from '../store.js';
+import DevModes from './DevModes.vue';
 
 const open = ref(false);
 const done = ref('');
@@ -20,6 +22,7 @@ async function exit() {
 
 <template>
   <aside class="dev-dock" id="devDock" aria-label="Developer changes">
+    <DevModes />
     <div v-if="pending.length" class="dd-changes">
       <div class="dd-count"><b id="devCount">{{ totalChanges }} change{{ totalChanges === 1 ? '' : 's' }} made.</b> Apply?</div>
       <button type="button" class="dd-list-toggle" :aria-expanded="open" @click="open = !open">{{ open ? 'Hide list' : 'See list' }}</button>

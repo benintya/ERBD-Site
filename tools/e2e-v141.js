@@ -22,6 +22,10 @@ q.story = { ...q.story, count: 1, posts: [{ date: '2099-01-10', time: '', conten
 ok('IG Story: the link to the content is required', checkContentRequest(q, '2098-12-01').errors.some((e) => /link to the content/.test(e)));
 
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+{ // older suites expect every developer card on one page: open developer settings on "All"
+  const seed = async (c) => { await c.addInitScript(() => { try { if (!localStorage.getItem('erbd.devTab')) localStorage.setItem('erbd.devTab', 'all'); } catch {} }); return c; };
+  const nc = browser.newContext.bind(browser); browser.newContext = async (o) => seed(await nc(o));
+  browser.newPage = async (o) => { const c = await browser.newContext(o); const pg = await c.newPage(); return pg; }; }
 const errors = [];
 async function fresh(w = 1440) { const c = await browser.newContext({ viewport: { width: w, height: 950 } }); await c.addInitScript(() => { try { sessionStorage.setItem('erbd.feedbackShown', '1'); } catch {} }); const p = await c.newPage(); p.on('dialog', (d) => d.accept()); p.on('pageerror', (e) => errors.push(e.message)); return [c, p]; }
 // press Enter/Next; if the Terms & Conditions open (the step after a right key), agree to them

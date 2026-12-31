@@ -101,7 +101,7 @@ const cell = (v) => {
   const t = typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v);
   return /^[=+\-@]/.test(t) ? `'${t}` : t;
 };
-const STATUS = { active: 'Active', upcoming: 'Upcoming', ended: 'Ended', none: '' };
+const STATUS = { active: 'Active', upcoming: 'Upcoming', ended: 'Ended', unsigned: 'Inactive (no signed LoA)', none: '' };
 
 export function sheetRows(partners) {
   const pHead = ['Name', 'Status', 'Stakeholder group', 'Outreach', 'Contract start', 'Contract end', 'Market research', 'Category', 'Exclusive type',

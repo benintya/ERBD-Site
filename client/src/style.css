@@ -3430,7 +3430,7 @@ html:has(.form-overlay, .sd-overlay, .bc-overlay, .cmp-overlay:not([style*="disp
   background: var(--field); color: var(--ink); }
 .sp-survey:hover { background: color-mix(in srgb, var(--ink) 12%, var(--field)); }
 .sp-survey.now { background: #f2a900; color: #2b1d00; }
-@container (max-width: 560px) { .sp-survey { width: 30px; padding: 0; justify-content: center; font-size: 0; gap: 0; } }
+@container (max-width: 420px) { .sp-survey { width: 30px; padding: 0; justify-content: center; font-size: 0; gap: 0; } }
 .sp-files { margin-top: 6px; }
 @media (max-width: 600px) { .sp-row { grid-template-columns: 1.4em minmax(0, 1fr) auto; } .sp-what { display: none; } }
 /* file drop (PDF / photo, or a link) */
@@ -3547,13 +3547,10 @@ input[type=checkbox]:not(:is(.switch, .gcheck) input):disabled { opacity: .45; c
 .onps-seg b { font-size: 16px; font-weight: 800; letter-spacing: -.01em; }
 .onps-avg { z-index: 3; background: #eceef2; }
 .onps-l { font-weight: 700; }
-.onps-er, .onps-bd { margin-left: -22px; padding-left: 30px; }
-.onps-er { z-index: 2; background: #e1e9e1; }
-.onps-bd { z-index: 1; background: #e9e3f8; }
 .onps.none .onps-avg { opacity: .6; }
 .onps:focus-visible .onps-avg { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent); }
 :root[data-theme='dark'] .onps-seg { border-color: #555a63; }
-:root[data-theme='dark'] .onps-avg { background: #2b2e34; } :root[data-theme='dark'] .onps-er { background: #23342a; } :root[data-theme='dark'] .onps-bd { background: #2f2840; }
+:root[data-theme='dark'] .onps-avg { background: #2b2e34; }
 .sp-role { font-style: italic; }
 .dl-group .btn.dl-icon { padding: 0 14px 0 12px; display: inline-grid; place-items: center; min-width: 48px; }
 .dl-icon svg { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
@@ -3570,12 +3567,7 @@ input[type=checkbox]:not(:is(.switch, .gcheck) input):disabled { opacity: .45; c
 /* v1.46 overall NPS: ER and BD slide out only when you point at the average; it sits right by Edit wall */
 .wall-head .onps { margin-left: auto; margin-right: 2px; }
 /* (v1.47) shown whole — no width animation, so the capsule borders stay closed at both ends */
-.onps-er, .onps-bd { display: none; }
-.onps:hover .onps-er, .onps:hover .onps-bd, .onps:focus .onps-er, .onps:focus .onps-bd, .onps:focus-within .onps-er, .onps:focus-within .onps-bd { display: inline-flex; animation: onps-in .18s ease-out both; }
-.onps:hover .onps-bd, .onps:focus .onps-bd { animation-delay: .04s; }
 @keyframes onps-in { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
-.onps-er .onps-l, .onps-bd .onps-l { font-size: 11px; font-weight: 800; letter-spacing: .02em; }
-.onps-er .onps-l { color: #2e7d32; } .onps-bd .onps-l { color: #6a3fc1; }
 /* partner card: the score and the approach on one line; the score pill is grey */
 .pcard-npsrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
 .pcard-npsrow .pcard-nps { margin-top: 0; }
@@ -3800,3 +3792,55 @@ makara-refresh.mk-pill { font-size: 10.5px; }
 .mk-year-h { margin: 18px 0 2px; font-size: 1rem; }
 .mk-year-row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
 .mk-year-prev { position: relative; width: 120px; height: 120px; flex: none; }
+
+/* overall NPS: ER | BD in a bubble on hover (floats, so the heading never reflows) */
+.onps { position: relative; }
+.onps-tip { position: absolute; top: calc(100% + 8px); right: 0; z-index: 30; display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 12px; white-space: nowrap;
+  background: var(--surface-solid); box-shadow: 0 10px 24px -10px rgba(20, 30, 60, .45); border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); font-size: 14px;
+  opacity: 0; transform: translateY(-4px); pointer-events: none; transition: opacity .15s, transform .15s; }
+.onps:hover .onps-tip, .onps:focus-visible .onps-tip { opacity: 1; transform: none; }
+.onps-tip .onps-l { font-size: 11px; font-weight: 800; letter-spacing: .03em; }
+.onps-tip .onps-er .onps-l { color: #2e7d32; } .onps-tip .onps-bd .onps-l { color: #6a3fc1; }
+.onps-sep { opacity: .35; }
+.bc-now { width: 9px; height: 9px; border-radius: 50%; background: #2e9e5b; box-shadow: 0 0 0 4px color-mix(in srgb, #2e9e5b 18%, transparent); flex: none; align-self: center; }
+/* Market Research toolbar: one height for everything, round buttons the same size */
+.mr-bar { align-items: center; gap: 12px; }
+.mr-bar > input { height: 48px; }
+.mr-bar .filter-btn { width: 48px; min-width: 48px; height: 48px; min-height: 48px; padding: 0; border-radius: 50%; align-self: center; }
+.mr-bar .mr-refresh { font-size: 13.7px; flex: none; }
+.mr-bar #mrNew { height: 48px; align-self: center; }
+/* "Do not approach" / "Rejected" counts: an outlined chip with an icon and a count bubble */
+.mr-rejstat { height: 32px; padding: 0 5px 0 10px; gap: 7px; font-size: 13px; font-weight: 600; color: color-mix(in srgb, var(--c) 70%, var(--ink));
+  background: color-mix(in srgb, var(--c) 7%, var(--surface-solid)); border: 1.5px solid color-mix(in srgb, var(--c) 30%, transparent); }
+.mr-rejstat svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; flex: none; }
+.mr-rejstat b { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px; display: inline-grid; place-items: center; background: var(--c); color: #fff; font-size: 12px; }
+.mr-rejstat.dna { --c: #2a2e35 !important; } /* blacklist: near-black, apart from Rejected's red */
+:root[data-theme='dark'] .mr-rejstat.dna { --c: #d5d9df !important; } :root[data-theme='dark'] .mr-rejstat.dna b { color: #15171a; }
+/* Database: speakers narrower, partners wider. A speaker row is name | (PIC · event · date over the buttons). */
+.pd-layout { grid-template-columns: minmax(0, 1fr) minmax(430px, .5fr); }
+.sp-row { grid-template-columns: 1.7em minmax(0, 1fr) auto; align-items: center; }
+.sp-row .sp-side { display: grid; gap: 6px; justify-items: end; min-width: 0; align-self: center; }
+.sp-row .sp-what { display: flex; align-items: center; gap: 0; padding: 0; max-width: 100%; min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.sp-row .sp-what > span { overflow: hidden; text-overflow: ellipsis; }
+.sp-row .sp-what > span + span::before { content: '·'; margin: 0 6px; opacity: .7; }
+.sp-row .sp-evt { color: var(--ink); font-weight: 600; flex: 0 1 auto; }
+.sp-row .sp-pic, .sp-row .sp-date { flex: none; }
+.sp-row .sp-acts { align-self: auto; }
+/* a cut-off name: the whole name in a bubble on hover */
+.sp-who { position: relative; }
+.sp-name.cut:hover::after { content: attr(data-full); position: absolute; left: -8px; top: -6px; z-index: 20; padding: 5px 8px; border-radius: 10px; white-space: normal; max-width: 320px; width: max-content;
+  background: var(--surface-solid); box-shadow: 0 10px 24px -10px rgba(20, 30, 60, .45); border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); font: inherit; }
+@media (max-width: 600px) { .sp-row .sp-what { display: none; } }
+/* developer panel: the two site switches on top */
+.dd-modes { border-radius: 22px; padding: 12px 14px; display: grid; gap: 8px; }
+.dd-mode { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dd-mode-l { display: grid; gap: 1px; font-size: 13px; min-width: 0; }
+.dd-mode-l b { font-family: var(--font-head); font-size: 13.5px; }
+.dd-mode-l .hint { font-size: 11.5px; margin: 0; }
+.dd-mode + .dd-mode { border-top: 1px solid var(--line); padding-top: 8px; }
+.dd-until { display: grid; gap: 4px; font-size: 12px; }
+.dd-until input { height: 36px; }
+/* developer settings tabs: a bar that stays under the top bar while you scroll */
+.dev-tabs { position: sticky; top: calc(var(--head-h, 72px) + 8px); z-index: 20; display: flex; flex-wrap: wrap; gap: 4px; width: fit-content; max-width: 100%; margin: 0 0 14px; padding: 5px; border-radius: 99px;
+  background: var(--surface); backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2); box-shadow: 0 8px 22px -14px rgba(20, 30, 60, .45); }
+.dev-tabs button { border-radius: 99px; }

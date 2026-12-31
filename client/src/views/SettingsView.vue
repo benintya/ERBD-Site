@@ -19,7 +19,6 @@ import SupportTeamCard from '../components/SupportTeamCard.vue';
 import TermsLogCard from '../components/TermsLogCard.vue';
 import SheetSyncCard from '../components/SheetSyncCard.vue';
 import MembersCard from '../components/MembersCard.vue';
-import MaintenanceCard from '../components/MaintenanceCard.vue';
 import PostexpCard from '../components/PostexpCard.vue';
 import HandoverCard from '../components/HandoverCard.vue';
 import MktMessagesCard from '../components/MktMessagesCard.vue';
@@ -86,6 +85,11 @@ const audit = ref([]);
 async function loadAudit() { if (isDeveloper.value) { try { audit.value = await api('/audit?limit=100'); } catch { audit.value = []; } } }
 watch(() => props.active && isDeveloper.value, (on) => on && loadAudit(), { immediate: true });
 watch(sessionTick, loadAudit);
+// developer settings come in tabs, so the page isn't one long scroll ("All" shows everything)
+const DEV_TABS = [{ id: 'google', label: 'Google & ESSM' }, { id: 'people', label: 'Members & access' }, { id: 'partners', label: 'Partners & messages' },
+  { id: 'docs', label: 'Documents' }, { id: 'look', label: 'Look' }, { id: 'log', label: 'Activity log' }, { id: 'all', label: 'All' }];
+const devTab = ref((() => { try { const v = localStorage.getItem('erbd.devTab'); return DEV_TABS.some((t) => t.id === v) ? v : 'google'; } catch { return 'google'; } })());
+function pickDevTab(id) { devTab.value = id; try { localStorage.setItem('erbd.devTab', id); } catch { /* private mode */ } }
 const fmt = (s) => new Date(s).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
 </script>
 
@@ -118,16 +122,13 @@ const fmt = (s) => new Date(s).toLocaleString('id-ID', { dateStyle: 'medium', ti
       </div>
     </template>
     <template v-if="isDeveloper && shared">
+      <nav class="dev-tabs seg" id="devTabs" aria-label="Developer settings">
+        <button v-for="t in DEV_TABS" :key="t.id" type="button" :class="{ on: devTab === t.id }" :data-devtab="t.id" @click="pickDevTab(t.id)">{{ t.label }}</button>
+      </nav>
+      <div v-show="devTab === 'google' || devTab === 'all'" class="dev-group" data-group="google">
       <SheetSyncCard part="setup" />
       <EssmCard :active="props.active" />
       <SheetSyncCard part="sheets" />
-      <HandoverCard :active="props.active" />
-      <MaintenanceCard :active="props.active" />
-      <PostexpCard :active="props.active" />
-      <MembersCard :active="props.active" />
-      <TermsLogCard :active="props.active" />
-      <SupportTeamCard :active="props.active" />
-      <IgSettingsCard :active="props.active" />
       <div class="card">
         <h2>FGL forms & trackers</h2>
         <p class="sub">Shown to everyone, except developers in development mode.</p>
@@ -140,10 +141,11 @@ const fmt = (s) => new Date(s).toLocaleString('id-ID', { dateStyle: 'medium', ti
         </div>
         <div v-if="isPending('config')" class="pending-note" id="sharedPending">Signatory and link edits are waiting in the panel at the bottom right.</div>
       </div>
-
-      <MktMessagesCard />
       <TrackersCard />
-      <BlogPicsCard />
+      </div>
+      <div v-show="devTab === 'people' || devTab === 'all'" class="dev-group" data-group="people">
+      <MembersCard :active="props.active" />
+      <TermsLogCard :active="props.active" />
       <div class="card">
         <h2>Passwords</h2>
         <p class="sub">At least 12 characters. Changing the site password signs everyone else out. Five wrong tries lock that device’s network for 15 minutes.</p>
@@ -162,8 +164,17 @@ const fmt = (s) => new Date(s).toLocaleString('id-ID', { dateStyle: 'medium', ti
             <div v-if="pwMsg.developer" class="msg" :class="pwMsg.developer.ok ? 'ok' : 'err'">{{ pwMsg.developer.text }}</div></div>
         </div>
       </div>
-
+      <HandoverCard :active="props.active" />
+      </div>
+      <div v-show="devTab === 'partners' || devTab === 'all'" class="dev-group" data-group="partners">
+      <PostexpCard :active="props.active" />
       <FeedbackCard />
+      <MktMessagesCard />
+      <SupportTeamCard :active="props.active" />
+      <IgSettingsCard :active="props.active" />
+      <BlogPicsCard />
+      </div>
+      <div v-show="devTab === 'docs' || devTab === 'all'" class="dev-group" data-group="docs">
       <div class="card">
         <h2>LoA signatories (First Party)</h2>
         <p class="sub">Shared with everyone. Printed in the opening, the coordinator article and the signature block.</p>
@@ -178,10 +189,14 @@ const fmt = (s) => new Date(s).toLocaleString('id-ID', { dateStyle: 'medium', ti
       </div>
       <FunctionalsEditor />
       <MomRolesEditor />
-      <ThemeEditor />
-      <SiteLogoCard />
       <PackagesEditor />
       <TemplatesCard />
+      </div>
+      <div v-show="devTab === 'look' || devTab === 'all'" class="dev-group" data-group="look">
+      <ThemeEditor />
+      <SiteLogoCard />
+      </div>
+      <div v-show="devTab === 'log' || devTab === 'all'" class="dev-group" data-group="log">
       <div class="card">
         <h2>Activity log</h2>
         <p class="sub">The last 100 changes to shared data. Names are the nicknames people entered.</p>
@@ -195,6 +210,7 @@ const fmt = (s) => new Date(s).toLocaleString('id-ID', { dateStyle: 'medium', ti
         </table>
         <div v-else class="hint">Nothing yet.</div>
         <div class="hint" style="margin-top:10px">Database: {{ config.storage.kind === 'postgres' ? 'Postgres (DATABASE_URL)' : 'embedded, on this server' }}{{ config.storage.persistent ? '' : ' — temporary, set DATABASE_URL' }}</div>
+      </div>
       </div>
     </template>
     <DraftBackupsCard :active="props.active" />
@@ -211,13 +227,7 @@ const fmt = (s) => new Date(s).toLocaleString('id-ID', { dateStyle: 'medium', ti
       </template>
       <template v-else>
         <p class="sub">You’re a developer in this browser until {{ until(auth.developerUntil) }} (3 hours). Other visitors are not affected by anything below.</p>
-        <h3 class="list-title">Development mode</h3>
-        <p class="sub">While it’s on, FGL’s form and tracker links are hidden for you, nothing is sent anywhere, your documents are marked “dev” (hidden from visitors’ History) and LoAs don’t update the partner database.</p>
-        <label class="switch">
-          <input type="checkbox" id="devSwitch" :checked="auth.devMode" :disabled="auth.devModeLocked" @change="setDevMode($event.target.checked)">
-          <span class="track" /> {{ auth.devMode ? 'On: integrations off' : 'Off: integrations live' }}
-        </label>
-        <div v-if="auth.devModeLocked" class="hint">Locked by the server’s DEV_MODE setting.</div>
+        <p class="hint">Development mode and Maintenance are in the floating panel at the bottom right.</p>
       </template>
     </div>
 
