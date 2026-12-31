@@ -3,7 +3,7 @@
   Used: the page loader (sign-in, signing in, tab loads in `contained` mode) and the refresh buttons.
   Not used: the sliding pill (left out).
   ERBD changes: the year under "makara" is the `year` attribute (developers set it in Settings > Site logo;
-  2026 keeps the traced lettering, any other year is set in Montserrat), the page loader shows its slotted
+  2026 keeps the traced lettering, any other year is set in Lato Bold in the same box), the page loader shows its slotted
   children as a status line under the logo, and colours follow the site's light/dark theme.
 
   <makara-page auto></makara-page>                                  page load
@@ -202,7 +202,7 @@ class Page extends Loader {
 .grow{transform-origin:-420px 330px;animation:grow .6s cubic-bezier(.3,1.6,.5,1) backwards}
 .left .grow{animation-delay:.38s}.right .grow{animation-delay:.72s}
 @keyframes grow{from{transform:scale(0) rotate(-50deg)}}
-.yr{font-family:var(--mk-font,"Montserrat",system-ui,sans-serif);font-weight:800;font-size:104px}
+.yr{font-family:"Lato",system-ui,sans-serif;font-weight:700;font-size:99px} /* ERBD: matches the traced 2026 (Lato Bold, same box) */
 .say{position:absolute;left:50%;top:calc(50% - var(--lift,44px) + var(--size,min(72vw,64vh,430px))/2 + 18px);translate:-50% 0;width:min(92vw,520px);text-align:center;
   color:var(--k);font:600 15px/1.45 var(--mk-font,"Montserrat",system-ui,sans-serif);transition:opacity .15s}
 :host([contained]) .say,:host([data-s=out]) .say{display:none}
@@ -254,7 +254,7 @@ class Page extends Loader {
 <g class="topw"><g class="up"><path class="y lift" d="${P.top}"/></g></g><g class="botw"><g class="dn"><path class="y sink" d="${P.bot}"/></g></g>
 <g class="lines"><path class="line arc aL" pathLength="1" d="${P.arcLeft}"/><path class="line arc aM" pathLength="1" d="${P.arcMain}"/><path class="line aD" d="${P.arcDash}"/><path class="line arc aB" pathLength="1" d="${P.arcBase}"/></g>
 <g class="claws"><g class="left snap"><g class="grow">${CLAW}</g></g><g transform="translate(-8 0) scale(-1 1)"><g class="right snap"><g class="grow">${CLAW}</g></g></g></g>
-<g class="word"><path class="k" fill-rule="evenodd" d="${P.word}"/><path class="y yp" fill-rule="evenodd" d="${P.year}"/><text class="y yr" x="96" y="85.6" textLength="247" lengthAdjust="spacingAndGlyphs"></text></g></svg>
+<g class="word"><path class="k" fill-rule="evenodd" d="${P.word}"/><path class="y yp" fill-rule="evenodd" d="${P.year}"/><text class="y yr" x="94.8" y="82.8" textLength="201.4" lengthAdjust="spacingAndGlyphs"></text></g></svg>
 <div class="say" aria-live="polite"><slot></slot></div>
 <span class="sr" role="status">Loading</span>`);
     this.setYear();

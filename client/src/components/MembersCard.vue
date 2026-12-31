@@ -30,11 +30,17 @@ const approve = (m) => run(() => api(`/members/${m.id}/approve`, { method: 'POST
 const reset = (m) => { if (confirm(`Turn ${m.nickname}'s key off? They're signed out and can't sign in until you make a new key.`)) run(() => api(`/members/${m.id}/reset`, { method: 'POST' }), () => `${m.nickname}’s key is off.`); };
 // a new key: shown once (only its fingerprint is kept), then gone
 const shownKey = ref(null); const copied = ref(false);
-function makeKey(m) {
+// making a key asks what they may see first: ERBD member (everything) or Non-ERBD member (no contact details
+// anywhere, except in Market Research)
+const askAccess = ref(null); const accessPick = ref('erbd');
+function makeKey(m) { askAccess.value = m.id; accessPick.value = m.access || 'erbd'; }
+function confirmKey(m) {
   if (m.hasKey && !confirm(`Make a new key for ${m.nickname}? Their old key stops working and they're signed out everywhere.`)) return;
-  copied.value = false;
-  run(() => api(`/members/${m.id}/key`, { method: 'POST' }), (o) => { shownKey.value = { nickname: o.nickname, key: o.key }; return ''; });
+  copied.value = false; askAccess.value = null;
+  run(() => api(`/members/${m.id}/key`, { method: 'POST', body: { access: accessPick.value } }), (o) => { shownKey.value = { nickname: o.nickname, key: o.key, access: accessPick.value }; return ''; });
 }
+const ACCESS = { erbd: 'ERBD member', other: 'Non-ERBD member' };
+const setAccess = (m, a) => { if (a !== (m.access || 'erbd') && confirm(`Make ${m.nickname} a${a === 'other' ? ' Non-ERBD member? They stop seeing contact details everywhere except Market Research.' : 'n ERBD member? They can see contact details again.'}`)) run(() => api(`/members/${m.id}/access`, { method: 'PUT', body: { access: a } }), () => `${m.nickname} is now ${a === 'other' ? 'a Non-ERBD member' : 'an ERBD member'}.`); };
 async function copyKey() { try { await navigator.clipboard.writeText(shownKey.value.key); copied.value = true; } catch { window.prompt('Copy this key:', shownKey.value.key); } }
 const keyMessage = computed(() => (shownKey.value ? `Hi ${shownKey.value.nickname}! Your ERBD Site key: ${shownKey.value.key}\nType it on the sign-in page once and let Chrome save it. Keep it to yourself.` : ''));
 async function copyMessage() { try { await navigator.clipboard.writeText(keyMessage.value); copied.value = true; } catch { window.prompt('Copy this message:', keyMessage.value); } }
@@ -117,12 +123,19 @@ const ago = (iso) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'nu
           <div class="mem-who"><b>{{ m.nickname }}</b> <span class="hint">{{ m.fullName }}</span>
             <div class="hint">{{ m.email }} · {{ m.dept }}{{ m.func ? ` · ${m.func}` : '' }}</div></div>
           <div class="mem-actions">
+            <button v-if="m.hasKey" type="button" class="pill mem-access" :class="m.access === 'other' ? 'other' : 'erbd'" :title="m.access === 'other' ? 'Non-ERBD member: no contact details (click to make them an ERBD member)' : 'ERBD member: sees contact details (click to make them a Non-ERBD member)'" :disabled="busy" @click="setAccess(m, m.access === 'other' ? 'erbd' : 'other')">{{ m.access === 'other' ? 'Non-ERBD' : 'ERBD' }}</button>
             <span class="pill mem-status" :class="m.hasKey ? 'active' : m.status" :title="m.hasKey ? `Key made ${ago(m.keyAt)}${m.lastSignIn ? ` · last sign-in ${ago(m.lastSignIn)}` : ''}` : ''">{{ m.hasKey ? 'Has a key' : STATUS[m.status] }}</span>
             <button v-if="m.status === 'pending'" type="button" class="btn small mem-approve" :disabled="busy" @click="approve(m)">Approve</button>
             <button v-if="m.status !== 'pending'" type="button" class="btn small mem-key" :class="{ ghost: m.hasKey }" :disabled="busy" @click="makeKey(m)">{{ m.hasKey ? 'New key' : 'Make key' }}</button>
             <button v-if="m.hasKey" type="button" class="btn ghost small mem-reset" :disabled="busy" @click="reset(m)">Turn off</button>
             <button type="button" class="btn ghost small mem-edit" :disabled="busy" @click="openEdit(m)">Edit</button>
             <button type="button" class="btn ghost small danger mem-remove" :disabled="busy" @click="remove(m)">{{ m.status === 'pending' ? 'Reject' : 'Remove' }}</button>
+          </div>
+          <div v-if="askAccess === m.id" class="mem-access-ask" :id="`memAccess_${m.nickname}`">
+            <b>What can {{ m.nickname }} see?</b>
+            <div class="seg"><button v-for="(l, k) in ACCESS" :key="k" type="button" :class="{ on: accessPick === k }" :data-access="k" @click="accessPick = k">{{ l }}</button></div>
+            <span class="hint">{{ accessPick === 'other' ? 'No contact details anywhere (partners, speakers, documents), except in Market Research.' : 'Everything, including contact details.' }}</span>
+            <div class="actions"><button type="button" class="btn small mem-key-go" :disabled="busy" @click="confirmKey(m)">{{ m.hasKey ? 'Make a new key' : 'Make the key' }}</button><button type="button" class="btn ghost small" @click="askAccess = null">Cancel</button></div>
           </div>
         </li>
       </ul>

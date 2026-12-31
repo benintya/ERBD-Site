@@ -10,6 +10,15 @@ const d = ref(null); const msg = ref(null); const busy = ref(false);
 const nlUrl = ref(''); const nlQuarter = ref('');
 async function load() { try { d.value = await api('/postexp/settings'); nlQuarter.value = d.value.quarter.key; } catch (e) { msg.value = { ok: false, text: e.message }; } }
 watch(() => props.active, (a) => a && !d.value && load(), { immediate: true });
+// the quarter picked here is the one everyone uses (messages, reminders, SnD checklist) until it's changed again
+async function useQuarter(key) {
+  try {
+    const r = await api('/postexp/settings', { method: 'PUT', body: { ...d.value, nlQuarter: key } });
+    d.value = { ...d.value, ...r, quarter: r.nlQuarter ? { key: r.nlQuarter, label: qLabel(r.nlQuarter) } : d.value.calendarQuarter };
+    nlQuarter.value = d.value.quarter.key; loadConfig();
+    msg.value = { ok: true, text: key ? `Everyone now uses the ${qLabel(key)} newsletter.` : `Back to the calendar: ${d.value.calendarQuarter.label}.` };
+  } catch (e) { msg.value = { ok: false, text: e.message }; }
+}
 const quarters = computed(() => { if (!d.value) return []; const y = Number(d.value.quarter.key.slice(0, 4)); return [y - 1, y, y + 1].flatMap((yy) => [1, 2, 3, 4].map((q) => `${yy}-Q${q}`)); });
 const qLabel = (k) => { const y = Number(k.slice(0, 4)), q = Number(k.slice(-1)); return `Q${q} ${['Feb–Apr', 'May–Jul', 'Aug–Oct', 'Nov–Jan'][q - 1]} ${y}${q === 4 ? `/${String(y + 1).slice(2)}` : ''}`; };
 async function save() {
@@ -35,9 +44,11 @@ const TABS = [['speakerTab', 'Speakers Database'], ['erSurveyTab', 'ER post-part
         <div><label>BD partners</label><input v-model="d.links.bd" id="pxLinkBd"></div>
         <div><label>Speakers</label><input v-model="d.links.speaker" id="pxLinkSp"></div>
       </div>
-      <h3 class="list-title">Newsletter <span class="hint">(this quarter: {{ d.quarter.label }})</span></h3>
+      <h3 class="list-title">Newsletter <span class="hint" id="pxNlNow">(everyone uses: {{ d.quarter.label }})</span></h3>
+      <p class="hint">The quarter you pick here is the one used in the messages, reminders and the SnD checklist, until you pick another.
+        <button v-if="d.nlQuarter" type="button" class="linkish" id="pxNlCalendar" @click="useQuarter('')">Follow the calendar ({{ d.calendarQuarter?.label }})</button></p>
       <div class="grid">
-        <div><label>Quarter</label><select v-model="nlQuarter" id="pxNlQuarter"><option v-for="k in quarters" :key="k" :value="k">{{ qLabel(k) }}{{ d.newsletters[k] ? ' ✓' : '' }}</option></select></div>
+        <div><label>Quarter</label><select v-model="nlQuarter" id="pxNlQuarter" @change="useQuarter(nlQuarter)"><option v-for="k in quarters" :key="k" :value="k">{{ qLabel(k) }}{{ d.newsletters[k] ? ' ✓' : '' }}</option></select></div>
         <div><label>The newsletter (PDF)</label>
           <FileDrop v-model="nlUrl" endpoint="/postexp/newsletter" :fields="{ quarter: nlQuarter }" input-id="pxNl" placeholder="…or paste its link" @update:model-value="afterUpload" />
           <button type="button" class="btn ghost small" id="pxNlLink" :disabled="!nlUrl" @click="saveNlLink">Save this link</button></div>

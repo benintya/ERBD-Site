@@ -162,7 +162,7 @@ await page.screenshot({ path: `${OUT}/v148_snd.png` });
 await page.setViewportSize({ width: 1290, height: 860 }); await page.waitForTimeout(200);
 await page.click('nav button[data-tab="partners"]'); await page.waitForSelector('#spList .sp-row');
 const sp = page.locator('#spList .sp-row[data-name="Mutiara Prahastuti"]');
-ok('speaker: company and expertise under the role; event alone beside', /Microsoft/.test(await sp.locator('.sp-who .sp-co').textContent()) && !/Microsoft/.test(await sp.locator('.sp-what').textContent())
+ok('speaker: company and expertise under the role; event alone beside', /Microsoft/.test(await sp.locator('.sp-who .sp-co').textContent()) && !/Microsoft/.test(await sp.locator('.sp-meta').textContent())
   && await sp.locator('.sp-exp').evaluate((e) => getComputedStyle(e).fontStyle === 'italic' && Number(getComputedStyle(e).fontWeight) >= 600));
 await page.locator('#speakersCard').screenshot({ path: `${OUT}/v148_speakers.png` });
 await sp.locator('.sp-edit').click(); await page.waitForSelector('#spOverlay');

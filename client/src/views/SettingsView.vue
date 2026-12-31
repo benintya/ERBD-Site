@@ -87,8 +87,14 @@ async function loadAudit() { if (isDeveloper.value) { try { audit.value = await 
 watch(() => props.active && isDeveloper.value, (on) => on && loadAudit(), { immediate: true });
 watch(sessionTick, loadAudit);
 // developer settings come in tabs, so the page isn't one long scroll ("All" shows everything)
-const DEV_TABS = [{ id: 'google', label: 'Google & ESSM' }, { id: 'people', label: 'Members & access' }, { id: 'partners', label: 'Partners & messages' },
-  { id: 'docs', label: 'Documents' }, { id: 'look', label: 'Look' }, { id: 'log', label: 'Activity log' }, { id: 'all', label: 'All' }];
+const DEV_TABS = [
+  { id: 'google', label: 'Google & ESSM', icon: 'M4 6h16v12H4zM4 10h16M10 10v8' },
+  { id: 'people', label: 'Members & access', icon: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.6a3.5 3.5 0 0 1 0 6.3M18 14.8c1.8.7 3 2.4 3.5 5.2' },
+  { id: 'partners', label: 'Partners & messages', icon: 'M4 5h16v11H8l-4 4zM8 9h8M8 12h5' },
+  { id: 'docs', label: 'Documents', icon: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6' },
+  { id: 'look', label: 'Look', icon: 'M12 3a9 9 0 1 0 0 18c1.3 0 2-.8 2-1.8 0-1.4-1.3-1.6-1.3-2.8 0-1 .8-1.6 1.8-1.6H17a4 4 0 0 0 4-4C21 6.5 17 3 12 3zM7.5 11.5h.01M10 7.5h.01M14.5 7.5h.01' },
+  { id: 'log', label: 'Activity log', icon: 'M12 7v5l3 2M3.5 12a8.5 8.5 0 1 0 2.5-6M3 4v4h4' },
+  { id: 'all', label: 'All', icon: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z' }];
 const devTab = ref((() => { try { const v = localStorage.getItem('erbd.devTab'); return DEV_TABS.some((t) => t.id === v) ? v : 'google'; } catch { return 'google'; } })());
 function pickDevTab(id) { devTab.value = id; try { localStorage.setItem('erbd.devTab', id); } catch { /* private mode */ } }
 const fmt = (s) => new Date(s).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
@@ -124,7 +130,7 @@ const fmt = (s) => new Date(s).toLocaleString('id-ID', { dateStyle: 'medium', ti
     </template>
     <template v-if="isDeveloper && shared">
       <nav class="dev-tabs seg" id="devTabs" aria-label="Developer settings">
-        <button v-for="t in DEV_TABS" :key="t.id" type="button" :class="{ on: devTab === t.id }" :data-devtab="t.id" @click="pickDevTab(t.id)">{{ t.label }}</button>
+        <button v-for="t in DEV_TABS" :key="t.id" type="button" :class="{ on: devTab === t.id }" :data-devtab="t.id" @click="pickDevTab(t.id)"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path :d="t.icon" /></svg>{{ t.label }}</button>
       </nav>
       <div v-show="devTab === 'google' || devTab === 'all'" class="dev-group" data-group="google">
       <SheetSyncCard part="setup" />

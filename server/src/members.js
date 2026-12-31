@@ -33,7 +33,7 @@ export const saveMembers = (store, state, actor) => store.setSetting('members', 
 export const findMember = (list, name) => list.find((m) => normName(m.nickname) === normName(name));
 /** What the browser may see about a member (never the PIN hash). */
 export const publicMember = (m) => (m ? { id: m.id, nickname: m.nickname, fullName: m.fullName, email: m.email, dept: m.dept, func: m.func, status: m.status,
-  hasPin: !!m.pinHash, hasKey: !!m.keyHash, keyAt: m.keyAt || '', source: m.source, createdAt: m.createdAt, approvedBy: m.approvedBy || '', lastSignIn: m.lastSignIn || '' } : null);
+  hasPin: !!m.pinHash, hasKey: !!m.keyHash, keyAt: m.keyAt || '', access: m.access === 'other' ? 'other' : 'erbd', source: m.source, createdAt: m.createdAt, approvedBy: m.approvedBy || '', lastSignIn: m.lastSignIn || '' } : null);
 export function cleanMember(x = {}) {
   return { nickname: t(x.nickname, 40), fullName: t(x.fullName, 80), email: t(x.email, 120).toLowerCase(), dept: t(x.dept, 30), func: t(x.func, 60) };
 }

@@ -158,7 +158,7 @@ export function createAuth(getStore) {
   /* ----- routes ----- */
   const r = express.Router();
   const me = (s) => ({ role: s.role, devMode: s.devMode, devModeLocked: envDevMode !== null,
-    developerUntil: s.role === 'developer' ? new Date(s.dat + DEVELOPER_HOURS * 3600e3).toISOString() : null, member: publicMember(s.member) });
+    developerUntil: s.role === 'developer' ? new Date(s.dat + DEVELOPER_HOURS * 3600e3).toISOString() : null, member: publicMember(s.member), contacts: canSeeContacts({ session: s }) });
 
   const mask = (e) => String(e || '').replace(/^(.{2}).*(@.*)$/, '$1…$2');
   async function logTerms(name, req) {
@@ -215,7 +215,7 @@ export function createAuth(getStore) {
     await logTerms(name, req);
     req.session = null;
     await issue(req, res, member ? { u: member.id, kv: member.keyVersion || 1 } : {});
-    res.json({ role: 'visitor', devMode: envDevMode ?? false, devModeLocked: envDevMode !== null, member: publicMember(member) });
+    res.json({ role: 'visitor', devMode: envDevMode ?? false, devModeLocked: envDevMode !== null, member: publicMember(member), contacts: member?.access !== 'other' });
   }));
 
   // personal PINs: someone on the list sets their PIN, or someone not on it registers (a developer approves them)
@@ -276,3 +276,6 @@ export function createAuth(getStore) {
   const api = { session, requireVisitor, requireDeveloper, actor, invalidate, router: r, onRegistered: null };
   return api;
 }
+
+// Contact details: everyone except members whose key is "Non-ERBD member" (developers always see them)
+export function canSeeContacts(req) { return !!req.session && (req.session.role === 'developer' || req.session.member?.access !== 'other'); }

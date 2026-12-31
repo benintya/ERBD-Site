@@ -90,7 +90,7 @@ await page.setViewportSize({ width: 1290, height: 860 }); await page.waitForTime
 /* speaker row */
 const mut = page.locator('#spList .sp-row[data-name="Mutiara Prahastuti"]');
 ok('speaker role in italic', await mut.locator('.sp-role').evaluate((e) => getComputedStyle(e).fontStyle) === 'italic');
-ok('…PIC first, then the event and the date', /^\s*Nirwana\s*LC Initiatives\s*27 Jun 2026/.test(await mut.locator('.sp-what').textContent()), await mut.locator('.sp-what').textContent());
+ok('…PIC first, then the event and the date', /^\s*Nirwana\s*LC Initiatives\s*27 Jun 2026/.test(await mut.locator('.sp-meta').textContent()), await mut.locator('.sp-meta').textContent());
 await page.locator('#speakersCard').screenshot({ path: `${OUT}/v145_speakers.png` });
 await page.screenshot({ path: `${OUT}/v145_database.png` });
 

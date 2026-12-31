@@ -1,4 +1,5 @@
 <script setup>
+import NoContacts from '../components/NoContacts.vue';
 import MkRefresh from '../components/MkRefresh.vue';
 // Partner Database: the logo wall for marketing ("Our 2027 Partners", downloadable as PNG),
 // then every partner as a card. Anyone signed in can add partners and add or replace logos;
@@ -6,7 +7,7 @@ import MkRefresh from '../components/MkRefresh.vue';
 import FilterMenu from '../components/FilterMenu.vue';
 import { ref, computed, watch, onBeforeUnmount } from 'vue';
 import { api } from '../api.js';
-import { partners, loadPartners, isDeveloper, sessionTick, config, user, useLocal, pardatPrefill } from '../store.js';
+import { partners, loadPartners, isDeveloper, sessionTick, config, user, useLocal, pardatPrefill, auth } from '../store.js';
 import { CONTACT_ROLES, CATEGORIES, EXCLUSIVE_SUGGESTIONS, LOGO_VARIANTS, STAKEHOLDER_GROUPS, OUTREACH, MR_SCORES, PROFILE_LINKS, BD_STEPS, isInactive, PROJECT_SUPPORT_BD, supportStyle, supportOptions, groupTab, mrTotal, emptyProfile, emptyContact, emptyPartner, contractStatus, todayJakarta, checkPeriod, cleanPartner } from '@shared/partners.js';
 import { bestMatch } from '@shared/match.js';
 import { emptyContentRequest } from '@shared/content.js';
@@ -486,6 +487,8 @@ const cardLogo = (p) => pendingSave(p)?.payload.logos?.color?.url || (isPending(
 
       <div class="card">
         <h2>Contacts</h2>
+        <NoContacts v-if="!auth.contacts" id="pNoContacts" />
+        <template v-else>
         <div v-for="(c, i) in editing.contacts" :key="i" class="contact-row">
           <div class="grid4">
             <div><label>Role</label><select v-model="c.role"><option v-for="r in CONTACT_ROLES" :key="r.id" :value="r.id">{{ r.label }}</option></select></div>
@@ -501,6 +504,7 @@ const cardLogo = (p) => pendingSave(p)?.payload.logos?.color?.url || (isPending(
           <button class="x" title="Remove contact" @click="editing.contacts.splice(i, 1)">×</button>
         </div>
         <button class="btn ghost small" id="addContact" @click="addContact">+ Add contact</button>
+        </template>
       </div>
 
       <div class="card">

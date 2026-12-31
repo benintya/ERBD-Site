@@ -46,6 +46,7 @@ await page.route(/\/api\/trackers\/exrep\?/, (r) => json(r, month('exrep', ex)))
 await page.route(/\/api\/trackers\/medapp\?/, (r) => json(r, month('medapp', ma)));
 await page.route(/\/api\/trackers\/exrep\/compare\/tabs/, (r) => json(r, { ok: true, names: lcs.map((x) => x.lc), cached: true }));
 await page.route(/\/api\/trackers\/exrep\/compare\?/, (r) => json(r, { ok: true, ym: now, lcs }));
+await page.route(/\/api\/trackers\/exrep\/compare\/lc/, (r) => json(r, { ok: true, lc: lcs.find((x) => x.lc === new URL(r.request().url()).searchParams.get('tab')) })); // v1.55: one LC at a time
 
 await page.goto(BASE + '/');
 await page.fill('#sitePassword', 'makaraerbd26'); await page.fill('#loginName', 'Ben');

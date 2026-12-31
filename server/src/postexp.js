@@ -42,6 +42,8 @@ export async function getPostexp(s) {
 /** A developer's settings: tab names, folders, survey links, message templates. */
 export function cleanPostexp(input, old = {}) {
   const out = { newsletters: old.newsletters || {} };
+  // the newsletter quarter everyone uses ('' = follow the calendar)
+  out.nlQuarter = /^\d{4}-Q[1-4]$/.test(String(input?.nlQuarter ?? old.nlQuarter ?? '')) ? String(input?.nlQuarter ?? old.nlQuarter) : '';
   for (const k of ['speakerTab', 'erSurveyTab', 'bdSurveyTab', 'speakerSurveyTab', 'erXpTab', 'bdXpTab']) out[k] = clean(input?.[k] ?? old[k] ?? POSTEXP_DEFAULTS[k], 100) || POSTEXP_DEFAULTS[k];
   for (const k of ['speakerFolder', 'sndFolder']) {
     out[k] = clean(input?.[k] ?? old[k] ?? POSTEXP_DEFAULTS[k], 300);
@@ -65,6 +67,15 @@ export function quarterOf(day = todayJakarta()) {
   const q = m >= 2 && m <= 4 ? 1 : m >= 5 && m <= 7 ? 2 : m >= 8 && m <= 10 ? 3 : 4;
   return { key: `${y}-Q${q}`, q, label: `Q${q} ${['Feb–Apr', 'May–Jul', 'Aug–Oct', 'Nov–Jan'][q - 1]} ${y}${q === 4 ? `/${String(y + 1).slice(2)}` : ''}` };
 }
+
+/** A quarter by its key ("2026-Q3"). */
+export function quarterByKey(key) {
+  const m = /^(\d{4})-Q([1-4])$/.exec(String(key || '')); if (!m) return null;
+  const y = Number(m[1]), q = Number(m[2]);
+  return { key, q, label: `Q${q} ${['Feb–Apr', 'May–Jul', 'Aug–Oct', 'Nov–Jan'][q - 1]} ${y}${q === 4 ? `/${String(y + 1).slice(2)}` : ''}` };
+}
+/** The newsletter quarter everyone uses: the one a developer chose in Settings, or else the calendar's quarter. */
+export const newsletterQuarter = (px) => (px?.nlQuarter && quarterByKey(px.nlQuarter)) || quarterOf();
 
 /* ---------- reading ESSM tabs (tries the other names a tab goes by) ---------- */
 const cache = new Map(); const TTL = 5 * 60 * 1000;

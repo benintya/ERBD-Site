@@ -41,11 +41,10 @@ await page.route(/\/api\/postexp\/scores/, (r) => json(r, { ok: true, partners: 
 await page.click('nav button[data-tab="partners"]'); await page.waitForSelector('#speakersCard .sp-row');
 const lay = await page.evaluate(() => { const m = document.querySelector('.pd-main').getBoundingClientRect(), s = document.querySelector('.pd-side').getBoundingClientRect(); return [Math.round(m.width), Math.round(s.width)]; });
 ok('partners get the larger share, speakers narrower (about a third)', lay[1] / (lay[0] + lay[1]) < 0.36 && lay[1] >= 420, JSON.stringify(lay));
-const row = await page.evaluate(() => { const r = document.querySelector('#spList .sp-row'); const w = r.querySelector('.sp-what').getBoundingClientRect(), a = r.querySelector('.sp-acts').getBoundingClientRect(); return { above: w.bottom <= a.top + 2, txt: r.querySelector('.sp-what').textContent.replace(/\s+/g, ' ').trim() }; });
+const row = await page.evaluate(() => { const r = document.querySelector('#spList .sp-row'); const w = r.querySelector('.sp-meta').getBoundingClientRect(), a = r.querySelector('.sp-acts').getBoundingClientRect(); return { above: w.bottom <= a.top + 2, txt: r.querySelector('.sp-meta').textContent.replace(/\s+/g, ' ').trim() }; });
 ok('speaker row: “PIC · event · date” sits above the buttons', row.above && /Nirwana\s*LC Initiatives\s*27 Jun/.test(row.txt), JSON.stringify(row));
-await page.hover('#spList .sp-row:first-child .sp-name'); await wait(200);
-const bubble = await page.evaluate(() => { const b = document.querySelector('#spList .sp-row:first-child .sp-name'); return [b.classList.contains('cut'), getComputedStyle(b, '::after').content]; });
-ok('a cut-off name shows in full on hover', bubble[0] && /Hadiningrat/.test(bubble[1]), JSON.stringify(bubble));
+const nm = await page.evaluate(() => { const b = document.querySelector('#spList .sp-row:first-child .sp-name'); return [b.scrollWidth <= b.clientWidth + 1, Math.round(b.getBoundingClientRect().height), getComputedStyle(b).whiteSpace]; });
+ok('a long name wraps onto the next line (shown in full, never cut)', nm[0] && nm[1] > 24 && nm[2] === 'normal', JSON.stringify(nm));
 await page.locator('#speakersCard').screenshot({ path: `${OUT}/v153_speakers.png` });
 await page.mouse.move(5, 600);
 /* NPS: one capsule, bubble on hover, nothing moves */

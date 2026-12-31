@@ -3954,3 +3954,55 @@ makara-refresh.mk-icon.mk-small { font-size: 9.5px; } makara-refresh.mk-icon.mk-
   .sp-row .sp-side { grid-column: 2; justify-items: start; }
   .sp-row .sp-what { display: flex; }
 }
+.dev-tabs { padding: 5px 6px; }
+.dev-tabs button { display: inline-flex; align-items: center; gap: 7px; padding-left: 14px; padding-right: 16px; }
+.dev-tabs button svg { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex: none; opacity: .8; }
+.dev-tabs button.on svg { opacity: 1; }
+
+/* ---------- speaker rows (v1.55): details left, PIC / event / date right; contact & profile under the details,
+   NPS & survey under the meta. Long text wraps instead of being cut. ---------- */
+.sp-row { display: grid; grid-template-columns: 1.7em minmax(0, 1fr) minmax(0, 38%); grid-template-rows: auto auto; column-gap: 10px; row-gap: 10px; align-items: start; }
+.sp-row .sp-no { grid-row: 1; grid-column: 1; }
+.sp-row .sp-who { grid-row: 1; grid-column: 2; min-width: 0; }
+.sp-row .sp-who > * { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.sp-row .sp-name.cut:hover::after { display: none; }
+.sp-row .sp-meta { grid-row: 1; grid-column: 3; display: grid; gap: 2px; justify-items: end; text-align: right; font-size: 12.5px; color: var(--muted); min-width: 0;
+  -webkit-mask-image: linear-gradient(to left, transparent 0, #000 14px); mask-image: linear-gradient(to left, transparent 0, #000 14px); padding-right: 14px; margin-right: -14px; }
+.sp-row .sp-meta > span { white-space: nowrap; max-width: 100%; overflow: hidden; }
+.sp-row .sp-meta .sp-pic { display: inline-flex; align-items: center; gap: 4px; }
+.sp-row .sp-meta .sp-pic svg { fill: none; stroke: currentColor; stroke-width: 2; }
+.sp-row .sp-meta .sp-evt { color: var(--ink); font-weight: 700; font-family: var(--font-head); font-size: 12.5px; }
+.sp-row .sp-acts-l { grid-row: 2; grid-column: 2; display: flex; align-items: center; gap: 6px; justify-content: flex-start; justify-self: start; }
+.sp-row .sp-acts-r { grid-row: 2; grid-column: 3; display: flex; align-items: center; gap: 6px; justify-content: flex-end; justify-self: end; }
+.sp-row .sp-cbtn-gap { display: none; }
+/* narrow card: the meta goes under the details, the two button groups share a row */
+@container (max-width: 430px) {
+  .sp-row { grid-template-columns: 1.7em minmax(0, 1fr) auto; }
+  .sp-row .sp-meta { grid-row: 2; grid-column: 2 / -1; justify-items: start; text-align: left; display: flex; flex-wrap: wrap; gap: 0; -webkit-mask-image: none; mask-image: none; padding: 0; margin: 0; }
+  .sp-row .sp-meta > span + span::before { content: '·'; margin: 0 6px; opacity: .7; }
+  .sp-row .sp-acts-l { grid-row: 3; }
+  .sp-row .sp-acts-r { grid-row: 3; grid-column: 3; }
+}
+/* the toolbar: one height, round buttons all the same size */
+.sp-tools { display: grid; grid-template-columns: minmax(0, 1fr) 40px 40px 40px auto; gap: 8px; align-items: center; }
+.sp-tools .filter-btn, .sp-tools .sp-bell { width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 50%; display: grid; place-items: center; justify-self: center; }
+.sp-tools makara-refresh { font-size: 11.43px; justify-self: center; }
+.sp-tools .sp-search, .sp-tools .sp-search input { height: 40px; }
+.sp-tools > * { align-self: center; }
+.sp-tools .sp-add { height: 40px; padding: 0 18px; }
+@media (max-width: 640px) {
+  .sp-tools { grid-template-columns: repeat(3, 40px) minmax(0, 1fr); }
+  .sp-tools .sp-search { grid-column: 1 / -1; }
+}
+/* member access: ERBD member / Non-ERBD member */
+.mem-access { border: 0; cursor: pointer; font: inherit; font-size: 12px; font-weight: 700; }
+.mem-access.erbd { background: color-mix(in srgb, #037ef3 14%, transparent); color: #0a5bb0; }
+.mem-access.other { background: color-mix(in srgb, #f2b705 22%, transparent); color: #8a6200; }
+.mem-access-ask { grid-column: 1 / -1; display: grid; gap: 8px; padding: 12px; margin-top: 8px; border-radius: 14px; background: var(--field); }
+/* contact details hidden (Non-ERBD members): a blurred box with a lock */
+.no-contacts { position: relative; display: grid; place-items: center; min-height: 64px; padding: 14px; border-radius: 14px; overflow: hidden; background: var(--field); text-align: center; }
+.no-contacts::before { content: 'Rina Pratiwi · +62 812 3456 7890 · rina@contoh.co.id Rina Pratiwi · +62 812 3456 7890'; position: absolute; inset: 10px 14px; color: var(--ink); opacity: .55; filter: blur(5px); font-size: 14px; line-height: 1.9; overflow: hidden; pointer-events: none; user-select: none; }
+.no-contacts span { position: relative; display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 99px; background: var(--surface-solid); font-weight: 600; font-size: 13px; box-shadow: 0 6px 16px -10px rgba(20, 30, 60, .4); }
+.no-contacts span svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.no-contacts.small { min-height: 40px; padding: 8px; } .no-contacts.small::before { font-size: 12px; inset: 6px 10px; }
+.sp-tools makara-refresh.mk-icon.mk-small { font-size: 11.43px; }

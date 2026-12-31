@@ -23,8 +23,12 @@ ok('opening loader is medium-sized', await page.evaluate(() => getComputedStyle(
 
 /* national leaderboard (mocked national tracker: 26 LCs) */
 const LCS = Array.from({ length: 26 }, (_, i) => ({ lc: i === 4 ? 'AIESEC in UI' : `AIESEC in LC${i + 1}`, short: i === 4 ? 'UI' : `LC${i + 1}`, valid: 26 - i, total: 30 - i, us: i === 4, split: {} }));
-await page.route(/\/api\/trackers\/(exrep|medapp)\/compare\/tabs/, (r) => json(r, { ok: true, cached: true, names: [] }));
-await page.route(/\/api\/trackers\/(exrep|medapp)\/compare\?/, async (r) => { await wait(300); json(r, { ok: true, lcs: LCS }); });
+await page.route(/\/api\/trackers\/(exrep|medapp)\/compare\/tabs/, (r) => json(r, { ok: true, cached: false, names: LCS.map((x) => x.lc) }));
+let firstLc = true;
+await page.route(/\/api\/trackers\/(exrep|medapp)\/compare\/lc/, async (r) => {
+  if (firstLc) { firstLc = false; return r.fulfill({ status: 504, body: '' }); } // one LC times out once: tried again
+  const tab = new URL(r.request().url()).searchParams.get('tab'); await wait(30); json(r, { ok: true, lc: LCS.find((x) => x.lc === tab) }); });
+let allAtOnce = 0; await page.route(/\/api\/trackers\/(exrep|medapp)\/compare\?/, (r) => { allAtOnce++; json(r, { ok: true, lcs: LCS }); });
 await page.click('nav button[data-tab="exrep"]'); await page.waitForSelector('#lbView_exrep');
 ok('leaderboard: an LC | National switch, LC by default', (await page.textContent('#lbView_exrep')).replace(/\s+/g, '') === 'LCNational' && await page.locator('#lbView_exrep [data-v="lc"].on').count() === 1);
 await page.click('#lbView_exrep [data-v="national"]'); await page.waitForSelector('#nat_exrep .nat-col');
@@ -32,6 +36,7 @@ const nat = await page.evaluate(() => ({ cols: document.querySelectorAll('#nat_e
 ok('National: one column per LC (26), AIESEC in UI highlighted', nat.cols === 26 && nat.us === 'UI', JSON.stringify(nat));
 ok('National: the podium is the top 3 LCs, and our rank is said', nat.pod.join('|') === 'LC2|LC1|LC3' && /#5 of 26/.test(nat.rank || ''), JSON.stringify(nat.pod));
 ok('National: no “Compare with other LCs” button (the chart is the comparison)', !(await page.$('#compare_exrep')));
+ok('National is built from one short request per LC (never the all-at-once read that hit 504), and a timed-out LC is tried again', allAtOnce === 0 && !firstLc && !(await page.$('#nat_exrep .msg.err')));
 await page.locator('#lb_exrep').screenshot({ path: `${OUT}/v154_national.png` });
 /* refresh buttons: all Makara */
 const plain = await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => /^(Refresh|⟳)$/.test(b.textContent.trim()) && !b.closest('.toast')).length + document.querySelectorAll('button.tr-refresh, button.sp-refresh, button#mrRefresh').length);

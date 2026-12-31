@@ -49,9 +49,9 @@ watch(isDark, (d) => { document.documentElement.dataset.theme = d ? 'dark' : 'li
 export function toggleTheme() { themePref.value = isDark.value ? 'light' : 'dark'; }
 
 /* ---------- access: site password + developer key (session cookie, checked by the server) ---------- */
-export const auth = reactive({ checked: false, role: null, devMode: false, devModeLocked: false, developerUntil: null, member: null });
+export const auth = reactive({ checked: false, role: null, devMode: false, devModeLocked: false, developerUntil: null, member: null, contacts: true });
 const setAuth = (a) => Object.assign(auth, { checked: true, role: a?.role || null, devMode: !!a?.devMode,
-  devModeLocked: !!a?.devModeLocked, developerUntil: a?.developerUntil || null, member: a?.member || null });
+  devModeLocked: !!a?.devModeLocked, developerUntil: a?.developerUntil || null, member: a?.member || null, contacts: a?.contacts !== false });
 // personal PINs: the member list says who you are (nickname, full name, department, functional)
 watch(() => auth.member, (m) => {
   if (!m) return;

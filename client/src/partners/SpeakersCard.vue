@@ -5,7 +5,8 @@ import MkRefresh from '../components/MkRefresh.vue';
 // briefing and speaker LoA (PDF) are kept in Drive only. Contacts are only those added here (never read from ESSM).
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
 import { api } from '../api.js';
-import { user } from '../store.js';
+import { user, auth } from '../store.js';
+import NoContacts from '../components/NoContacts.vue';
 import { post, loadSpeakers, loadScores, draft, reminderSpeakers } from './postexp.js';
 import FilterMenu from '../components/FilterMenu.vue';
 import NpsBadge from './NpsBadge.vue';
@@ -115,21 +116,22 @@ function survey(x) { const d = draft('speaker', { name: x.name.split(' ')[0], ev
           <span class="sp-no">{{ i + 1 }}.</span>
           <div class="sp-who"><b class="sp-name" :data-full="x.name" @mouseenter="markCut">{{ x.name }}</b><span v-if="x.role" class="sp-role">{{ x.role }}</span>
             <span v-if="x.institution && x.institution !== '-'" class="sp-co">{{ x.institution }}</span><span v-if="x.expertise" class="sp-exp" :title="`Expertise: ${x.expertise}`">{{ x.expertise }}</span></div>
-          <div class="sp-side">
-          <div class="sp-what" :title="[x.pic && `PIC: ${x.pic}`, x.event, fmtDay(x.date)].filter(Boolean).join(' · ')">
+          <div class="sp-meta" :title="[x.pic && `PIC: ${x.pic}`, x.event, fmtDay(x.date)].filter(Boolean).join(' · ')">
             <span v-if="x.pic" class="sp-pic"><svg viewBox="0 0 24 24" width="12" height="12" aria-label="PIC"><circle cx="12" cy="8" r="3.5" /><path d="M5 20c1-4 4-6 7-6s6 2 7 6" /></svg>{{ x.pic }}</span>
             <span v-if="x.event" class="sp-evt">{{ x.event }}</span><span v-if="x.date" class="sp-date">{{ fmtDay(x.date) }}</span></div>
-          <div class="sp-acts">
-            <NpsBadge :data="scoreOf(x)" speaker class="sp-nps" :title="scoreOf(x) ? undefined : 'NPS: no survey answer yet'" empty-title="NPS: no survey answer yet" />
+          <div class="sp-acts sp-acts-l">
             <span class="sp-contact">
-              <button type="button" class="icon-btn sp-cbtn sp-cview" :class="{ off: !hasContact(x) }" :aria-expanded="openContact === x.id" title="Contact" aria-label="Contact" @click="openContact = openContact === x.id ? '' : x.id">
+              <button type="button" class="icon-btn sp-cbtn sp-cview" :class="{ off: auth.contacts && !hasContact(x) }" :aria-expanded="openContact === x.id" title="Contact" aria-label="Contact" @click="openContact = openContact === x.id ? '' : x.id">
                 <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="11" r="2.2" /><path d="M5.8 16c.6-1.6 1.8-2.4 3.2-2.4s2.6.8 3.2 2.4M14.5 10h4M14.5 13.5h3" /></svg></button>
               <span v-if="openContact === x.id" class="sp-cpop" @pointerdown.stop>
                 <b>{{ x.name }}</b>
+                <NoContacts v-if="!auth.contacts" small />
+                <template v-else>
                 <a v-if="x.whatsapp" :href="`https://wa.me/${x.whatsapp.replace(/\D/g, '').replace(/^0/, '62')}`" target="_blank" rel="noopener">WhatsApp · {{ x.whatsapp }}</a>
                 <a v-if="x.email" :href="`mailto:${x.email}`">{{ x.email }}</a>
                 <a v-if="profileUrl(x)" :href="profileUrl(x)" target="_blank" rel="noopener">{{ profileKind(x) === 'linkedin' ? 'LinkedIn' : profileKind(x) === 'instagram' ? 'Instagram' : 'Profile' }}</a>
                 <span v-if="!hasContact(x)" class="hint">No WhatsApp or e-mail on the site yet (ESSM’s are never copied here). Add them with ✎ Edit.</span>
+                </template>
               </span>
             </span>
             <a v-if="profileUrl(x)" class="icon-btn sp-cbtn sp-prof" :class="profileKind(x)" :href="profileUrl(x)" target="_blank" rel="noopener" :title="profileKind(x) === 'linkedin' ? 'LinkedIn' : profileKind(x) === 'instagram' ? 'Instagram' : 'Profile'" :aria-label="profileKind(x)">
@@ -139,9 +141,11 @@ function survey(x) { const d = draft('speaker', { name: x.name.split(' ')[0], ev
             <span v-else class="sp-cbtn-gap" aria-hidden="true"></span>
             <button type="button" class="icon-btn sp-cbtn sp-edit" title="Edit speaker" aria-label="Edit speaker" @click="openEdit(x)">
               <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" /></svg></button>
+          </div>
+          <div class="sp-acts sp-acts-r">
+            <NpsBadge :data="scoreOf(x)" speaker class="sp-nps" :title="scoreOf(x) ? undefined : 'NPS: no survey answer yet'" empty-title="NPS: no survey answer yet" />
             <button type="button" class="sp-survey" :class="{ now: x.date === today() }" :title="x.date === today() ? 'Their event is today: send the speaker survey' : 'Send the speaker survey'" @click="survey(x)">
               <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M21 3 10 14M21 3l-7 18-4-7-7-4z" /></svg>{{ x.date === today() ? 'Today' : 'Survey' }}</button>
-          </div>
           </div>
         </li>
       </ol>
@@ -165,8 +169,9 @@ function survey(x) { const d = draft('speaker', { name: x.name.split(' ')[0], ev
             <div><label>Role <span class="req">*</span></label><input v-model="form.role" id="spRole" :class="{ bad: bad('role') }" placeholder="ASEAN Digital Solution Engineer"></div>
             <div><label>Expertise</label><input v-model="form.expertise" id="spExpertise" placeholder="Technology and Sales"></div>
             <div><label>LinkedIn / Instagram</label><input v-model="form.profile" id="spProfile" placeholder="https://www.linkedin.com/in/…"></div>
-            <div><label>WhatsApp</label><input v-model="form.whatsapp" id="spWa" placeholder="62 812 3456 7890"></div>
-            <div><label>E-mail</label><input v-model="form.email" id="spEmail" type="email" placeholder="name@company.com"></div>
+            <template v-if="auth.contacts"><div><label>WhatsApp</label><input v-model="form.whatsapp" id="spWa" placeholder="62 812 3456 7890"></div>
+            <div><label>E-mail</label><input v-model="form.email" id="spEmail" type="email" placeholder="name@company.com"></div></template>
+            <div v-else class="s2"><label>WhatsApp and e-mail</label><NoContacts small /></div>
             <div><label>PIC from AIESEC <span class="req">*</span></label><input v-model="form.pic" id="spPic" :class="{ bad: bad('pic') }"></div>
             <div class="full sp-files"><b>Documents</b> <span class="hint">PDF only. Saved in Drive (speaker files folder), not sent to ESSM.</span><span v-if="editing" class="hint"> Blank WhatsApp / e-mail leave ESSM’s as they are.</span></div>
             <div><label>MoM speaker briefing</label><FileDrop v-model="form.momUrl" endpoint="/postexp/pdf" :fields="{ which: 'mom', name: form.name }" input-id="spMom" /></div>

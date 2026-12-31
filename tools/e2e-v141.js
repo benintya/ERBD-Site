@@ -55,7 +55,7 @@ await page.reload(); await page.waitForSelector('#membersCard .mem-row');
 ok('members: each has a “Make key” button (no PINs any more)', await page.locator('#memList .mem-key').count() === 2 && !/PIN/.test(await page.textContent('#membersCard')));
 const rowLine = await page.evaluate(() => { const r = document.querySelector('#memList .mem-row .mem-actions'); const kids = [...r.children].map((e) => e.getBoundingClientRect()); const mids = kids.map((k) => Math.round(k.top + k.height / 2)); return { mids, hs: kids.filter((_, i) => i > 0).map((k) => Math.round(k.height)) }; });
 ok('…status and buttons on one even line, buttons the same height', Math.max(...rowLine.mids) - Math.min(...rowLine.mids) <= 1 && new Set(rowLine.hs).size === 1, JSON.stringify(rowLine));
-await page.click('#memList .mem-row[data-nick="Tata"] .mem-key'); await page.waitForSelector('#memNewKey');
+await page.click('#memList .mem-row[data-nick="Tata"] .mem-key'); await page.click('.mem-key-go'); await page.waitForSelector('#memNewKey');
 const tataKey = (await page.textContent('#memKeyValue')).trim();
 ok('Make key: a 16-character key, shown once (no look-alike letters)', /^[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}$/.test(tataKey), tataKey);
 await page.locator('#membersCard').screenshot({ path: `${OUT}/v141_members.png` });
@@ -63,7 +63,7 @@ ok('…the server never sends keys back (only “has a key”)', !JSON.stringify
   && (await api(page, '/members')).body.list.find((m) => m.nickname === 'Tata').hasKey === true);
 await page.click('#memKeyClose');
 ok('turning keys on needs your own key first', (await api(page, '/members/switch', { on: true, me: 'Ben' }, 'PUT')).status === 400);
-await page.click('#memList .mem-row[data-nick="Ben"] .mem-key'); await page.waitForSelector('#memNewKey');
+await page.click('#memList .mem-row[data-nick="Ben"] .mem-key'); await page.click('.mem-key-go'); await page.waitForSelector('#memNewKey');
 const benKey = (await page.textContent('#memKeyValue')).trim(); await page.click('#memKeyClose');
 ok('…then member keys turn on', (await api(page, '/members/switch', { on: true, me: 'Ben' }, 'PUT')).body.on === true);
 

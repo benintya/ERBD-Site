@@ -260,6 +260,22 @@ node tools/render-test.js /tmp/check                    # optional: render sampl
 - IG Story: the story's title on top, fields in columns. IG Feed: posts and pages stay in step. Preview rail fades into
   the page. Settings: links, FGL links, passwords and templates laid out in order.
 
+## v1.55.0
+
+- **Member access: ERBD member or Non-ERBD member.** Making a key (Settings → Members & access) first asks what the member can see.
+  - **Non-ERBD members** never receive contact details. The server leaves them out of partners (contacts), partner history, speakers (WhatsApp, e-mail), saved replies and document history.
+  - On the site, where contacts would be, they see a blurred box: "You don't have access to contact details" (partner form, speaker contact pop-up and form).
+  - They can only download documents they made themselves. Saving a partner or speaker keeps its contacts as they were.
+  - Market Research keeps working as before (contacts hidden until Show, every Show logged).
+  - The member list shows ERBD / Non-ERBD; click it to change. New route `PUT /api/members/:id/access`; `POST /api/members/:id/key` takes `{ access }`.
+  - Without member keys (site password + nickname), everyone sees contacts as before. Developers always do.
+- **National leaderboard: no more 504.** The last step used to ask the server for all 26 LCs at once. Vercel's servers don't share their memory, so that request often read every tab again and ran past the 30-second limit. Now the page puts the ranking together from the one-LC-at-a-time requests, and an LC that times out is tried again. A 504 now says "The server took too long (Google Sheets can be slow). Press refresh to try again." instead of "504".
+- **Newsletter quarter**: the quarter picked in Settings → Partners & messages → After the partnership is the one everyone uses (messages, reminders, SnD checklist) until it's changed again. "Follow the calendar" goes back to the current quarter.
+- **Loader year**: another year is now set in Lato Bold in exactly the box of the logo's 2026 (before: Montserrat ExtraBold, stretched wider).
+- **Developer settings tabs**: an icon on each tab.
+- **Speaker rows**: details on the left (name, role, company, expertise: long text wraps onto the next line, never cut); PIC, event and date stacked on the right, fading at the edge; contact, profile and edit buttons under the details; NPS and Survey under the meta. In a narrow card, the meta goes under the details. Toolbar: search, filter, bell, refresh and "+ Add new" share one 40px height.
+- Tests: tools/e2e-v155.js; e2e-v141/143/145/153/154 updated.
+
 ## v1.54.0
 
 - **Leaderboards: LC or National** (ExRep, MedApp): an LC | National switch on the leaderboard.

@@ -5,10 +5,10 @@ import multer from 'multer';
 import { imageSize } from 'image-size';
 import { openStore } from './storage/index.js';
 import { stripNul } from './storage/db.js';
-import { createAuth } from './auth.js';
+import { createAuth, canSeeContacts } from './auth.js';
 import { registerMr } from './mr.js';
 import { bestMatch, normalizeName } from '../../shared/match.js';
-import { getPostexp, cleanPostexp, quarterOf, listSpeakers, addSpeaker, updateSpeaker, cleanSpeaker, surveyScores, sndMonth, saveSnd, dropCache as dropPostexpCache, SND_TYPES } from './postexp.js';
+import { getPostexp, cleanPostexp, quarterOf, newsletterQuarter, listSpeakers, addSpeaker, updateSpeaker, cleanSpeaker, surveyScores, sndMonth, saveSnd, dropCache as dropPostexpCache, SND_TYPES } from './postexp.js';
 import { findMember, newKey, keyHash, membersState, saveMembers, publicMember, cleanMember, memberProblems, parseMemberLines, newId, membersWithFunc, EMAIL_RE as MEMBER_EMAIL_RE } from './members.js';
 import { cleanPartner, partnerFromLoaForm, LOGO_VARIANTS, checkPeriod, todayJakarta } from '../../shared/partners.js';
 import { DEFAULT_PACKAGES, cleanPackages, withDefaultMirrors } from '../../shared/packages.js';
@@ -745,11 +745,19 @@ app.post('/api/members/:id/key', auth.requireDeveloper, wrap(async (req, res) =>
   const out = await memberEdit(req, (st) => {
     const m = st.list.find((y) => y.id === req.params.id); if (!m) throw new BadRequest('Not on the list any more.');
     key = newKey(); who = m.nickname;
+    if (req.body?.access) m.access = req.body.access === 'other' ? 'other' : 'erbd'; // ERBD member or Non-ERBD member (no contact details)
     m.keyHash = keyHash(key); m.keyVersion = (m.keyVersion || 0) + 1; m.keyAt = new Date().toISOString(); m.status = 'active';
     delete m.pinHash;
   });
-  await (await store()).audit(await auth.actor(req), 'auth.key_made', 'member', req.params.id, `Made a new key for ${who}`);
+  await (await store()).audit(await auth.actor(req), 'auth.key_made', 'member', req.params.id, `Made a new key for ${who} (${req.body?.access === 'other' ? 'Non-ERBD member' : 'ERBD member'})`);
   res.json({ ...out, key, nickname: who });
+}));
+// ERBD member (sees contact details) or Non-ERBD member (never sees them, except in Market Research)
+app.put('/api/members/:id/access', auth.requireDeveloper, wrap(async (req, res) => {
+  const access = req.body?.access === 'other' ? 'other' : 'erbd'; let who = '';
+  const out = await memberEdit(req, (st) => { const m = st.list.find((y) => y.id === req.params.id); if (!m) throw new BadRequest('Not on the list any more.'); m.access = access; who = m.nickname; });
+  await (await store()).audit(await auth.actor(req), 'member.access', 'member', req.params.id, `${who}: ${access === 'other' ? 'Non-ERBD member (no contact details)' : 'ERBD member'}`);
+  res.json(out);
 }));
 // turn a member's key off (they can't sign in until a developer makes a new one)
 app.post('/api/members/:id/reset', auth.requireDeveloper, wrap(async (req, res) => {
@@ -830,7 +838,7 @@ export async function runPostReminders(s, { site = '', send = true, force = fals
   }
   const todo = [...due.entries()].filter(([k]) => !sentLog[`${ym}:${k}`]);
   if (!todo.length) return { due: 0, mailed: 0 };
-  const px = await getPostexp(s); const q = quarterOf(today); const nl = (px.newsletters || {})[q.key]?.url || '';
+  const px = await getPostexp(s); const q = newsletterQuarter(px); const nl = (px.newsletters || {})[q.key]?.url || '';
   const { list: members } = await membersState(s);
   const fallback = await getFeedbackEmails();
   let left = send ? await mailAllowance(s) : null; let mailed = 0, siteOnly = 0;
@@ -993,8 +1001,26 @@ app.put('/api/config', auth.requireDeveloper, wrap(async (req, res) => {
   await (await store()).setConfig(req.body || {}, await auth.actor(req));
   res.json(await publicConfig(req));
 }));
-app.get('/api/partners/:id/history', wrap(async (req, res) => res.json(await (await store()).partnerHistory(req.params.id))));
+app.get('/api/partners/:id/history', wrap(async (req, res) => res.json(forViewer(req, await (await store()).partnerHistory(req.params.id)))));
 app.get('/api/audit', auth.requireDeveloper, wrap(async (req, res) => res.json(await (await store()).listAudit(Number(req.query.limit) || 100))));
+
+/* ---------- contact details for Non-ERBD members ----------
+   Members whose key is "Non-ERBD member" never receive contact details (partner contacts, speakers' WhatsApp and
+   e-mail, phone/e-mail fields in saved documents). Market Research keeps its own (hidden-until-Show) contacts. */
+const CONTACT_KEY = /^(phone|email|whatsapp|officeaddress|coordphone|coordemail|coordaddress|line|lineid|wa|telp|telepon|hp|nohp)$|phone|e-?mail|whatsapp/i;
+function noContacts(x, depth = 0) {
+  if (depth > 8 || x == null) return x;
+  if (Array.isArray(x)) return x.map((v) => noContacts(v, depth + 1));
+  if (typeof x !== 'object') return x;
+  const out = {};
+  for (const [k, v] of Object.entries(x)) {
+    if (k === 'contacts' && Array.isArray(v)) { out.contacts = []; out.contactsHidden = v.length > 0; continue; }
+    if (CONTACT_KEY.test(k) && (typeof v === 'string' || typeof v === 'number')) { if (v) out[k] = ''; continue; }
+    out[k] = noContacts(v, depth + 1);
+  }
+  return out;
+}
+const forViewer = (req, data) => (canSeeContacts(req) ? data : noContacts(data));
 
 /* ---------- partners (shared database) ---------- */
 app.get('/api/partners', wrap(async (req, res) => {
@@ -1003,12 +1029,12 @@ app.get('/api/partners', wrap(async (req, res) => {
   const counts = (await s.getSetting('essmReraise')) || {};
   const list = await s.listPartners({ q: String(req.query.q || ''), includeDeleted });
   // times re-raised: ESSM's rows for the partner, or the site's own re-raises, whichever says more
-  res.json(list.map((p) => ({ ...p, reraiseCount: Math.max(counts[p.id] || 0, (p.essm?.reraised || []).length) })));
+  res.json(forViewer(req, list.map((p) => ({ ...p, reraiseCount: Math.max(counts[p.id] || 0, (p.essm?.reraised || []).length) }))));
 }));
 app.get('/api/partners/:id', wrap(async (req, res) => {
   const p = await (await store()).getPartner(req.params.id);
   if (!p || (p.deletedAt && req.session.role !== 'developer')) return res.status(404).json({ error: 'Partner not found' });
-  res.json(p);
+  res.json(forViewer(req, p));
 }));
 // The partnership year is set by developers; partners added by visitors get the logo wall's current year.
 /** Required when a partner is added or edited by hand (partners created from an LoA fill them in later). */
@@ -1024,7 +1050,7 @@ app.post('/api/partners', wrap(async (req, res) => {
   const who = await auth.actor(req);
   // PIC from AIESEC is whoever added the partner (their nickname); only developers can set it to someone else
   if (req.session.role !== 'developer' || !partner.picAiesec) partner.picAiesec = who.name === 'Unknown' ? partner.picAiesec : who.name;
-  res.status(201).json(await (await store()).createPartner(partner, who));
+  res.status(201).json(forViewer(req, await (await store()).createPartner(partner, who)));
 }));
 app.put('/api/partners/:id', wrap(async (req, res) => {
   const { partner, error } = cleanPartner(req.body?.partner);
@@ -1037,10 +1063,11 @@ app.put('/api/partners/:id', wrap(async (req, res) => {
   if (req.session.role !== 'developer') { // the PIC stays the creator's nickname
     const cur = await s.getPartner(req.params.id);
     if (cur?.picAiesec) partner.picAiesec = cur.picAiesec;
+    if (!canSeeContacts(req) && cur) partner.contacts = cur.contacts; // they never saw the contacts, so they can't change them
   }
   const p = await s.updatePartner(req.params.id, partner, version, await auth.actor(req));
   if (!p) return res.status(404).json({ error: 'This partner was removed. Reload the list.' });
-  res.json(p);
+  res.json(forViewer(req, p));
 }));
 // Re-raise: a new contract period for a partner whose contract ended. Anyone signed in can do it.
 app.post('/api/partners/:id/reraise', wrap(async (req, res) => {
@@ -1237,9 +1264,9 @@ app.put('/api/custom-form', auth.requireDeveloper, wrap(async (req, res) => {
 }));
 
 /* ---------- history ---------- */
-app.get('/api/documents', wrap(async (req, res) => res.json(await (await store()).listDocuments({
+app.get('/api/documents', wrap(async (req, res) => res.json(forViewer(req, await (await store()).listDocuments({
   q: String(req.query.q || '').trim(), includeDev: req.session.role === 'developer',
-}))));
+})))));
 app.delete('/api/documents/:id', auth.requireDeveloper, wrap(async (req, res) => {
   const done = await (await store()).deleteDocument(req.params.id, await auth.actor(req));
   if (!done) return res.status(404).json({ error: 'Document not found' });
@@ -1249,6 +1276,9 @@ app.get('/api/documents/:id/file', wrap(async (req, res) => {
   const doc = await (await store()).getDocument(req.params.id);
   if (!doc || (doc.meta.dev && req.session.role !== 'developer')) return res.status(404).json({ error: 'Document not found' });
   if (!doc.buffer) return res.status(410).json({ error: 'The file for this entry is no longer stored' });
+  // letters and minutes carry the partner's contact details: Non-ERBD members can only download the ones they made
+  if (!canSeeContacts(req) && (doc.meta.pic || '').toLowerCase() !== String((await auth.actor(req)).name || '').toLowerCase())
+    return res.status(403).json({ error: 'You don’t have access to contact details, so you can only download the documents you made.', code: 'contacts' });
   sendDocx(res, doc.buffer, doc.meta.filename || 'document.docx');
 }));
 
@@ -1708,10 +1738,10 @@ const fileIdOf = (url) => (String(url || '').match(/\/(?:file|document|spreadshe
 const safeName = (v, n = 60) => String(v || '').replace(/[^\p{L}\p{N} .&()_-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 // what everyone needs: survey links, message templates, this quarter's newsletter
 app.get('/api/postexp/config', wrap(async (req, res) => {
-  const px = await getPostexp(await store()); const q = quarterOf();
+  const px = await getPostexp(await store()); const q = newsletterQuarter(px);
   res.json({ links: px.links, templates: px.templates, quarter: q, newsletter: px.newsletters[q.key] || null, sndTypes: SND_TYPES });
 }));
-app.get('/api/postexp/settings', auth.requireDeveloper, wrap(async (req, res) => res.json({ ...(await getPostexp(await store())), quarter: quarterOf() })));
+app.get('/api/postexp/settings', auth.requireDeveloper, wrap(async (req, res) => { const px = await getPostexp(await store()); res.json({ ...px, quarter: newsletterQuarter(px), calendarQuarter: quarterOf() }); }));
 app.put('/api/postexp/settings', auth.requireDeveloper, wrap(async (req, res) => {
   const s = await store(); const old = (await s.getSetting('postexp')) || {};
   const out = cleanPostexp(req.body || {}, old); if (out.error) throw new BadRequest(out.error);
@@ -1738,22 +1768,23 @@ app.post('/api/postexp/newsletter', auth.requireDeveloper, upload.single('file')
   res.json({ ok: true, key, url });
 }));
 // speakers: ESSM's Speakers Database joined with the ones added here
-app.get('/api/speakers', wrap(async (req, res) => res.json(await listSpeakers(await store(), req.query.refresh === '1'))));
+app.get('/api/speakers', wrap(async (req, res) => res.json(forViewer(req, await listSpeakers(await store(), req.query.refresh === '1')))));
 app.post('/api/speakers', wrap(async (req, res) => {
   const { f, error } = cleanSpeaker(req.body || {}); if (error) throw new BadRequest(error);
   const s = await store(); const who = (await auth.actor(req)).name || String(req.body?.by || '').slice(0, 40);
   const out = await addSpeaker(s, f, who);
   if (!out.ok) return res.status(400).json(out);
   await s.audit(await auth.actor(req), 'speaker.add', 'speaker', out.speaker.id, `Added speaker ${f.name} (${f.event}) to ESSM’s Speakers Database, row ${out.row}`);
-  res.json(out);
+  res.json(forViewer(req, out));
 }));
 app.put('/api/speakers/:id', wrap(async (req, res) => {
   const { f, error } = cleanSpeaker(req.body || {}); if (error) throw new BadRequest(error);
   const s = await store(); const who = (await auth.actor(req)).name;
+  if (!canSeeContacts(req)) { f.whatsapp = ''; f.email = ''; } // empty = keep what's there
   const out = await updateSpeaker(s, String(req.params.id).slice(0, 60), f, String(req.body?.oldName || '').slice(0, 200), who);
   if (!out.ok) return res.status(400).json(out);
   await s.audit(await auth.actor(req), 'speaker.edit', 'speaker', out.speaker.id, `Edited speaker ${f.name}${out.row ? ` (ESSM row ${out.row})` : ''}`);
-  res.json(out);
+  res.json(forViewer(req, out));
 }));
 // a speaker's MoM briefing or speaker LoA: PDF only, in the speaker files folder (Drive only, ESSM doesn't ask for it)
 app.post('/api/postexp/pdf', upload.single('file'), wrap(async (req, res) => {

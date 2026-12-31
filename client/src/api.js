@@ -74,7 +74,11 @@ async function apiInner(path, { body, method, json = true } = {}) {
   if (res.status === 502 || res.status === 503 || res.status === 504) markPoor();
   if (!res.ok) {
     let e = {};
-    try { e = await res.json(); } catch { e = { error: `${res.status} ${res.statusText}` }; }
+    try { e = await res.json(); } catch {
+      // Vercel stops a request after 30 s and answers 504 without a message: say what happened in words
+      e = { error: res.status === 504 ? 'The server took too long (Google Sheets can be slow). Press refresh to try again.'
+        : res.status === 502 || res.status === 503 ? 'The server is busy or restarting. Try again in a moment.' : `${res.status} ${res.statusText}`.trim() };
+    }
     if (res.status === 401 && e.code === 'auth') hooks.onSignedOut();
     if (res.status === 403 && e.code === 'developer') hooks.onRoleChanged(); // developer time ran out
     throw new ApiError(e.error || 'Request failed', e.missing || [], { status: res.status, ...e });
