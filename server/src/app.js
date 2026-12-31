@@ -25,7 +25,7 @@ import { SCRIPT_VERSION } from './appsScript.js';
 import { numberRequestLink, recentLetters, latestLetters, LETTER_SHEETS, recentMoms, MOM_TABS } from './fgl.js';
 const LETTER_TRACKER_URL = 'https://docs.google.com/spreadsheets/d/1chTe8RoCWAJIXOsP1BfkOXFRX-ejQbJnI_OvTB2uCEE/edit?usp=sharing';
 import { addSynergyRequests, addDesignRequest } from './synergy.js';
-import { runEssm, confirmEssm, forgetEssm, relinkEssm } from './essm.js';
+import { runEssm, confirmEssm, forgetEssm, relinkEssm, pullEssmLinks } from './essm.js';
 import { previewImport, freshPreview, runImport } from './essmImport.js';
 import { saveLoaToDrive } from './driveSave.js';
 import { KINDS as TRACKERS, getMonth as trackerMonth, submit as trackerSubmit, leaderboard, prRequests, addPrRequest, compareLcs, compareTabs, compareTab } from './trackers.js';
@@ -108,6 +108,7 @@ app.get('/api/cron/daily', wrap(async (req, res) => {
   try { await pushDraftsToSheet(s); } catch { /* next run */ }
   try { await pushRatingsToSheet(s); } catch { /* next run */ }
   const essm = (await essmSettings(s)).mode === 'auto' ? await runEssm(s, { write: true }) : null;
+  if (!essm) { try { await pullEssmLinks(s); } catch { /* tomorrow */ } } // links typed into ESSM come back even when ESSM isn't filled automatically
   let reminders = null; try { reminders = await runReminders(s, { site: siteOf(req) }); } catch { /* tomorrow */ }
   let post = null; try { post = await runPostReminders(s, { site: siteOf(req) }); } catch { /* tomorrow */ }
   res.json({ ok: true, reminders, post, backup: backup?.ok ?? null, essm: essm ? { ok: essm.ok, locked: !!essm.locked, written: essm.written?.length || 0 } : 'off' });
@@ -1026,6 +1027,8 @@ const forViewer = (req, data) => (canSeeContacts(req) ? data : noContacts(data))
 app.get('/api/partners', wrap(async (req, res) => {
   const includeDeleted = req.query.deleted === '1' && req.session.role === 'developer';
   const s = await store();
+  // Refresh in the Partner Database: first copy links someone typed into ESSM (pitch deck, MoM, LoA) to the site
+  if (req.query.essm === '1') { try { await Promise.race([pullEssmLinks(s), new Promise((z) => setTimeout(z, 20000))]); } catch { /* the list still loads */ } }
   const counts = (await s.getSetting('essmReraise')) || {};
   const list = await s.listPartners({ q: String(req.query.q || ''), includeDeleted });
   // times re-raised: ESSM's rows for the partner, or the site's own re-raises, whichever says more

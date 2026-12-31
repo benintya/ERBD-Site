@@ -101,7 +101,7 @@ const fmt = (s) => (s ? new Date(s).toLocaleString('id-ID', { dateStyle: 'medium
 async function refresh() {
   try {
     if (showRemoved.value) removed.value = (await api('/partners?deleted=1')).filter((p) => p.deletedAt);
-    else await loadPartners();
+    else await loadPartners(true); // also picks up links typed into ESSM
   } catch (e) { msg.value = { ok: false, text: e.message }; }
 }
 const onChanged = () => refresh();

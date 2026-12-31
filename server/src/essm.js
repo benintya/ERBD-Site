@@ -61,11 +61,11 @@ export function essmRow(p, start, { reraise = false } = {}) {
   [p.mrValues, p.mrVision, p.mrFocus, p.mrProgram].forEach((x, i) => set(29 + i, x ?? ''));
   set(35, !!p.marketResearchDate); // AI Research done
   set(36, !!(p.proposalLink || p.contractLink)); // AJ Approaching
-  set(38, p.proposalLink ? 'Here' : ''); // AL
+  set(38, p.proposalLink ? 'Here' : null); // AL (no link on the site: leave ESSM's cell, someone may have pasted one)
   set(39, !!p.momLink); // AM Sales meeting
-  set(42, p.momLink ? 'Here' : ''); // AP
+  set(42, p.momLink ? 'Here' : null); // AP
   set(43, loaSigned(p) || null); // AQ Contract signed: ticked when the site has an LoA link or “LoA signed”; never unticked from here
-  set(46, p.contractLink ? 'Here' : ''); // AT
+  set(46, p.contractLink ? 'Here' : null); // AT
   set(47, mon3(start)); set(48, mon3(p.contractEnd)); // AU, AV
   const links = {};
   if (p.proposalLink) links[38 - FIRST_COL] = p.proposalLink;
@@ -80,7 +80,7 @@ export function bdRow(p, start, { reraise = false } = {}) {
   const v = new Array(BD_WIDTH).fill(null);
   const set = (col, val) => { v[col - FIRST_COL] = val; };
   const links = {};
-  const link = (col, url) => { set(col, url ? 'Link' : ''); if (url) links[col - FIRST_COL] = url; };
+  const link = (col, url) => { set(col, url ? 'Link' : null); if (url) links[col - FIRST_COL] = url; }; // no link: leave ESSM's cell
   set(3, p.name); set(4, essmGroupLabel(p.stakeholderGroup));
   set(5, (p.projectSupport || []).filter((x) => PROJECT_SUPPORT_BD.includes(x)).join(', ')); // E: prospected (dropdown)
   set(14, contact.name || ''); set(15, contact.email || '-'); set(16, contact.phone ? `'${contact.phone}` : ''); // N–P
@@ -196,6 +196,52 @@ function planUpdate(p, start, entry, sec, base) {
 
 /** Read both ESSM tabs (ER and BD), then (if `write`) write the rows the plan says, and remember them on each partner.
  *  only: keys to handle (default: all). Returns { ok, locked, items, written, error }. */
+/* ---------- links typed into ESSM come back to the site ----------
+   Pitch deck / proposal, MoM, LoA (and BD's invoice) links someone pastes straight into ESSM are copied to the partner
+   on the site, when the site has none or still has the one it last wrote there (so a link changed on the site since
+   then wins and goes to ESSM as usual). Only links: contacts are never read from ESSM. */
+const LINK_FIELDS = { er: { 38: 'proposalLink', 42: 'momLink', 46: 'contractLink' }, bd: { 44: 'proposalLink', 48: 'momLink', 55: 'contractLink', 56: 'invoiceLink' } };
+const linksOf = (read) => { const out = {}; for (const [k, u] of Object.entries(read?.links || {})) { const [r, c] = k.split(',').map(Number); (out[r] ||= {})[c] = u; } return out; };
+async function pullLinks(s, partners, tab, read) {
+  const links = linksOf(read); const pulled = [];
+  for (const p of partners) {
+    const entries = Object.entries(p.essm?.entries || {}).filter(([, e]) => (e.tab || 'er') === tab && e.row);
+    if (!entries.length) continue;
+    const changes = {}; const essm = { ...p.essm, entries: { ...p.essm.entries } };
+    for (const [start, e] of entries) {
+      const rowName = String(read.values?.[e.row - 1]?.[COL.name - 1] || '').trim();
+      const names = [e.name, e.as, p.name, ...(p.aliases || [])].filter(Boolean);
+      if (!rowName || !(names.some((n) => normalizeName(n) === normalizeName(rowName)) || bestMatch(rowName, names.map((name) => ({ name }))).verdict === 'same')) continue; // the row moved: the next run finds it
+      for (const [col, field] of Object.entries(LINK_FIELDS[tab])) {
+        const u = String(links[e.row]?.[col] || '').trim(); if (!/^https?:\/\/\S+$/.test(u)) continue;
+        const i = Number(col) - FIRST_COL; const site = p[field] || ''; const last = e.links?.[i] || '';
+        if (u === site || (site && site !== last)) continue;
+        changes[field] = u;
+        const ne = essm.entries[start] = { ...essm.entries[start], links: { ...(essm.entries[start].links || {}), [i]: u } };
+        if (ne.values) { ne.values = [...ne.values]; ne.values[i] = tab === 'bd' ? 'Link' : 'Here'; }
+      }
+    }
+    if (!Object.keys(changes).length) continue;
+    const saved = await s.updatePartner(p.id, { ...p, ...changes }, null, { name: 'ESSM', role: 'system' });
+    if (!saved) continue;
+    await s.setEssm(p.id, essm);
+    Object.assign(p, saved, { essm });
+    pulled.push({ id: p.id, name: p.name, fields: Object.keys(changes) });
+  }
+  return pulled;
+}
+/** Read ESSM's ER and BD tabs just for the links (Partner Database's Refresh, the daily job). */
+export async function pullEssmLinks(s) {
+  const cfg = await getSync(s); if (!cfg.essmUrl) return { ok: false, pulled: [] };
+  const partners = await s.listPartners(); const pulled = [];
+  for (const [tab, L] of Object.entries(TABS)) {
+    if (!partners.some((p) => Object.values(p.essm?.entries || {}).some((e) => (e.tab || 'er') === tab && e.row))) continue;
+    const read = await callScript(s, 'readTab', { sheetUrl: cfg.essmUrl, tab: cfg[L.cfgTab], maxCols: L.maxCols, linkCols: L.linkCols });
+    if (read.ok) pulled.push(...await pullLinks(s, partners, tab, read));
+  }
+  if (pulled.length) await s.audit({ name: 'ESSM', role: 'system' }, 'essm.links', 'partner', null, `Links typed into ESSM copied to the site: ${pulled.map((x) => `${x.name} (${x.fields.join(', ')})`).join('; ')}`);
+  return { ok: true, pulled };
+}
 export async function runEssm(s, { write = false, only = null, today = todayJakarta() } = {}) {
   const cfg = await getSync(s);
   let partners = await s.listPartners();
@@ -204,10 +250,11 @@ export async function runEssm(s, { write = false, only = null, today = todayJaka
   const seen = []; // every partner row in the tabs read, for the re-raise count
   for (const [tab, L] of Object.entries(TABS)) {
     if (!partners.some((p) => groupTab(p.stakeholderGroup) === tab)) continue;
-    const read = await callScript(s, 'readTab', { sheetUrl: cfg.essmUrl, tab: cfg[L.cfgTab], maxCols: L.maxCols });
+    const read = await callScript(s, 'readTab', { sheetUrl: cfg.essmUrl, tab: cfg[L.cfgTab], maxCols: L.maxCols, linkCols: L.linkCols });
     if (!read.ok && /No tab named/.test(read.error || '')) { items.push(...planEssm(partners, null, today, tab)); continue; }
     if (!read.ok) { errors.push(read.error); notSetUp ||= !!read.notSetUp; continue; }
     anyRead = true;
+    try { await pullLinks(s, partners, tab, read); } catch { /* links again next time */ }
     const sections = parseEssm(read.values);
     seen.push(...sheetRows(read.values, sections, tab));
     const plan = planEssm(partners, sections, today, tab);

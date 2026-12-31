@@ -98,7 +98,7 @@ export const pardatPrefill = ref(null);
 export const links = computed(() => (auth.devMode ? null : config.links));
 
 export async function loadConfig() { Object.assign(config, await api('/config'), { loaded: true }); setLoaderYear(config.loaderYear); }
-export async function loadPartners() { partners.value = await api('/partners'); }
+export async function loadPartners(essm = false) { partners.value = await api(essm ? '/partners?essm=1' : '/partners'); } // essm: first copy links typed into ESSM
 export async function loadShared() { await Promise.all([loadConfig(), loadPartners()]); }
 /** Bumped whenever the session changes, so views showing shared data reload. */
 export const sessionTick = ref(0);

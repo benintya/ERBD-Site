@@ -274,6 +274,12 @@ node tools/render-test.js /tmp/check                    # optional: render sampl
 - **Loader year**: another year is now set in Lato Bold in exactly the box of the logo's 2026 (before: Montserrat ExtraBold, stretched wider).
 - **Developer settings tabs**: an icon on each tab.
 - **Speaker rows**: details on the left (name, role, company, expertise: long text wraps onto the next line, never cut); PIC, event and date stacked on the right, fading at the edge; contact, profile and edit buttons under the details; NPS and Survey under the meta. In a narrow card, the meta goes under the details. Toolbar: search, filter, bell, refresh and "+ Add new" share one 40px height.
+- **Links pasted into ESSM come back to the site.** Pitch deck / proposal, MoM and LoA links (and BD's invoice) that someone pastes straight into ESSM are copied to the partner on the site.
+  - When it happens: when you press Refresh in the Partner Database, in the daily 08:00 job, and on every ESSM run.
+  - When a link is copied: the site has no link there, or still has the one it last wrote to ESSM. A link changed on the site since then wins and goes to ESSM as usual.
+  - Logged in the activity log ("Links typed into ESSM copied to the site").
+  - A partner without a link on the site no longer blanks ESSM's link cell.
+  - Contacts are still never read from ESSM.
 - Tests: tools/e2e-v155.js; e2e-v141/143/145/153/154 updated.
 
 ## v1.54.0
