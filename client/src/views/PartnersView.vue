@@ -560,8 +560,7 @@ const cardLogo = (p) => pendingSave(p)?.payload.logos?.color?.url || (isPending(
           <div class="actions" style="margin:0">
             <button v-if="isDeveloper && !wallEdit" class="btn ghost small" id="editWall" @click="wallEdit = { title: wallShown.title, year: wallShown.year }">Edit heading &amp; year</button>
             <button type="button" class="btn small" :class="wallMode ? '' : 'ghost'" id="wallMode" @click="wallMode = !wallMode">{{ wallMode ? 'Done editing' : 'Edit wall' }}</button>
-            <button type="button" class="icon-btn wall-refresh" :class="{ spin: wallRefreshing }" id="wallRefresh" title="Refresh partners and survey scores" aria-label="Refresh partners and survey scores" :disabled="wallRefreshing" @click="refreshWall">
-              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" /></svg></button>
+            <makara-refresh icon class="mk-icon wall-refresh" id="wallRefresh" title="Refresh partners and survey scores" :loading="wallRefreshing" @click="refreshWall">Refresh partners and survey scores</makara-refresh>
           </div>
         </div>
         <p v-if="post.scoresErr || post.scores?.errors?.length" class="hint score-warn" id="pdScoreWarn">Survey scores: {{ post.scoresErr || post.scores.errors[0] }}</p>

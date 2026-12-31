@@ -3784,3 +3784,19 @@ a.snd-chip.link:hover { background: color-mix(in srgb, #f2b705 38%, transparent)
 @media (prefers-reduced-motion: reduce) { .ldp *, .ldp-bar span { animation-duration: 3s !important; } }
 .tab-busy { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: .88rem; color: color-mix(in srgb, var(--ink) 60%, transparent); }
 .terms-hello { margin: 4px 0 10px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, #037ef3 8%, transparent); }
+/* Makara page loader: the status lines under the logo */
+makara-page { --mk-font: "Montserrat", system-ui, sans-serif; }
+.mk-say { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.mk-say li { animation: ldp-in .25s ease-out; }
+.mk-say li.done { opacity: .55; }
+.ldp-top { display: flex; gap: 18px; align-items: center; }
+.ldp-mk { position: relative; width: 112px; height: 112px; flex: none; }
+.ldp-main { min-width: 0; flex: 1; display: grid; gap: 10px; }
+@media (max-width: 520px) { .ldp-top { flex-direction: column; align-items: flex-start; } }
+/* Makara refresh buttons: the round logo (icons) and the yellow pill */
+makara-refresh { --mk-font: "Montserrat", system-ui, sans-serif; }
+makara-refresh.mk-icon { font-size: 9.5px; }
+makara-refresh.mk-pill { font-size: 10.5px; }
+.mk-year-h { margin: 18px 0 2px; font-size: 1rem; }
+.mk-year-row { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.mk-year-prev { position: relative; width: 120px; height: 120px; flex: none; }

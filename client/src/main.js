@@ -8,6 +8,7 @@ import '@fontsource/montserrat/700.css';
 import '@fontsource/montserrat/800.css';
 import './fonts.css';
 import './style.css';
+import './makara/makara-loading.js'; // the Makara loading animation (custom elements)
 import App from './App.vue';
 import { conn } from './api.js';
 

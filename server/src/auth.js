@@ -174,7 +174,8 @@ export function createAuth(getStore) {
   }
   r.get('/mode', wrap(async (req, res) => {
     const { members, maintenance: mt } = await state();
-    res.json({ keys: members.on, pins: false, maintenance: mt.on ? { on: true, until: mt.until || '', text: maintText(mt) } : null });
+    const loaderYear = (await (await getStore()).getSetting('loaderYear')) || '2026';
+    res.json({ keys: members.on, pins: false, loaderYear, maintenance: mt.on ? { on: true, until: mt.until || '', text: maintText(mt) } : null });
   }));
 
   r.get('/me', (req, res) => (req.session ? res.json(me(req.session)) : res.status(401).json({ error: 'Not signed in', code: 'auth' })));

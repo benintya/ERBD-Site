@@ -72,8 +72,12 @@ export async function checkAuth() {
 }
 export async function login(password, name, terms) { setAuth(await api('/auth/login', { body: { password, name, terms } })); await loadShared(); }
 // which sign-in the site uses; tries a few times (a sleeping server can fail the first request), null if it can't tell
+// The year on the Makara loading animation: remembered on this device so the very first frame is right, then
+// updated from the server (sign-in mode before signing in, the site settings after).
+export const loaderYear = ref((() => { try { return localStorage.getItem('erbd.loaderYear') || '2026'; } catch { return '2026'; } })());
+export function setLoaderYear(y) { if (!/^\d{4}$/.test(String(y || ''))) return; loaderYear.value = String(y); try { localStorage.setItem('erbd.loaderYear', loaderYear.value); } catch { /* private mode */ } }
 export const pinsMode = async () => {
-  for (let i = 0; i < 3; i++) { try { return await api('/auth/mode'); } catch { await new Promise((z) => setTimeout(z, 1200 * (i + 1))); } }
+  for (let i = 0; i < 3; i++) { try { const m = await api('/auth/mode'); setLoaderYear(m.loaderYear); return m; } catch { await new Promise((z) => setTimeout(z, 1200 * (i + 1))); } }
   return null;
 };
 export async function logout() { await api('/auth/logout', { method: 'POST' }); setAuth(null); }
@@ -93,7 +97,7 @@ export const pardatPrefill = ref(null);
 /** Links to FGL's forms/trackers, or null while this developer session is in development mode. */
 export const links = computed(() => (auth.devMode ? null : config.links));
 
-export async function loadConfig() { Object.assign(config, await api('/config'), { loaded: true }); }
+export async function loadConfig() { Object.assign(config, await api('/config'), { loaded: true }); setLoaderYear(config.loaderYear); }
 export async function loadPartners() { partners.value = await api('/partners'); }
 export async function loadShared() { await Promise.all([loadConfig(), loadPartners()]); }
 /** Bumped whenever the session changes, so views showing shared data reload. */

@@ -137,10 +137,11 @@ app.use('/api', (req, res, next) => {
 });
 
 /* ---------- config ---------- */
+export async function getLoaderYear() { return (await (await store()).getSetting('loaderYear')) || '2026'; }
 async function publicConfig(req) {
   const s = await store();
   const { signers, links } = await s.getConfig();
-  return { signers, links, packages: await getPackages(), wall: await getWall(), theme: await getTheme(), functionals: await getFunctionals(), momRoles: await getMomRoles(), customForm: await getCustomForm(), templates: await templateVersions(), mktMessages: await getMktMessages(), siteLogo: (await s.getSetting('siteLogoV')) || 0, igMentionsShow: !!(await s.getSetting('igMentionsShow')), themesOff: !!(await s.getSetting('themesOff')), devMode: isDevMode(req), role: req.session.role, storage: { kind: s.kind, persistent: s.persistent } };
+  return { signers, links, packages: await getPackages(), wall: await getWall(), theme: await getTheme(), functionals: await getFunctionals(), momRoles: await getMomRoles(), customForm: await getCustomForm(), templates: await templateVersions(), mktMessages: await getMktMessages(), siteLogo: (await s.getSetting('siteLogoV')) || 0, loaderYear: await getLoaderYear(), igMentionsShow: !!(await s.getSetting('igMentionsShow')), themesOff: !!(await s.getSetting('themesOff')), devMode: isDevMode(req), role: req.session.role, storage: { kind: s.kind, persistent: s.persistent } };
 }
 /* ER / BD packages (developers edit them in Settings) and the partner logo wall heading */
 async function getPackages() { return withDefaultMirrors((await (await store()).getSetting('packages')) || DEFAULT_PACKAGES); }
@@ -1107,6 +1108,14 @@ app.put('/api/stamp', auth.requireDeveloper, logoUpload.single('file'), wrap(asy
   res.json({ ok: true });
 }));
 
+// The year on the Makara loading animation (developers set it under Site logo). Public: the sign-in screen shows it.
+app.put('/api/loader-year', auth.requireDeveloper, wrap(async (req, res) => {
+  const year = String(req.body?.year ?? '').trim();
+  if (!/^\d{4}$/.test(year)) return res.status(400).json({ error: 'Give a 4-digit year, e.g. 2027.' });
+  const s = await store(); await s.setSetting('loaderYear', year, await auth.actor(req));
+  await s.audit(await auth.actor(req), 'loader-year', 'setting', 'loaderYear', `Loading animation year set to ${year}`);
+  res.json({ ok: true, year });
+}));
 app.put('/api/site-logo', auth.requireDeveloper, logoUpload.single('file'), wrap(async (req, res) => {
   const s = await store();
   if (req.body?.reset === '1') { await s.deleteAsset('siteLogo'); await s.setSetting('siteLogoV', Date.now(), await auth.actor(req)); return res.json({ ok: true }); }

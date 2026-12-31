@@ -100,12 +100,12 @@ await page.screenshot({ path: `${OUT}/v146_database.png` });
 /* SnD & Finished */
 await page.click('nav button[data-tab="snd"]'); await page.waitForSelector('#sndCard .snd-row');
 sndDelay = 1500; await page.click('#sndCard .snd-month button[aria-label="Next month"]'); await page.waitForTimeout(300);
-const spin = await page.evaluate(() => getComputedStyle(document.querySelector('#sndRefresh svg')).animationName);
-ok('changing month: the refresh icon spins while ESSM is read', spin === 'snd-spin', spin);
+const spin = await page.evaluate(() => document.querySelector('#sndRefresh').hasAttribute('loading'));
+ok('changing month: the refresh icon (Makara logo) animates while ESSM is read', spin);
 await page.waitForTimeout(1600); sndDelay = 0;
 await page.click('#sndCard .snd-month button[aria-label="Previous month"]'); await page.waitForSelector('#sndCard .snd-row[data-name="Girl Up UI"]'); await page.waitForTimeout(300);
 const g = page.locator('#sndCard .snd-row[data-name="Girl Up UI"]');
-ok('…spinning stops once read', await page.evaluate(() => getComputedStyle(document.querySelector('#sndRefresh svg')).animationName) === 'none');
+ok('…and stops once read', await page.evaluate(() => !document.querySelector('#sndRefresh').hasAttribute('loading')));
 ok('SnD chips are yellow (Makara)', await g.locator('.snd-chip.on').first().evaluate((e) => getComputedStyle(e).color) === 'rgb(122, 86, 0)');
 ok('partner names in Montserrat bold, the rest in Lato', /montserrat/i.test(await g.locator('.snd-name b').evaluate((e) => getComputedStyle(e).fontFamily)) && Number(await g.locator('.snd-name b').evaluate((e) => getComputedStyle(e).fontWeight)) >= 700
   && /lato/i.test(await g.locator('.snd-pic').evaluate((e) => getComputedStyle(e).fontFamily)));

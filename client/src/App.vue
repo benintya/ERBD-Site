@@ -21,7 +21,7 @@ import { occasion, placed, greeting } from './occasions/state.js';
 import { greetingParts } from '@shared/occasions.js';
 import { startDraftBackup } from './draftsBackup.js';
 import { TERMS_VERSION, TERMS_SECTIONS, termsStatement } from '@shared/terms.js';
-import { navTo } from './store.js';
+import { navTo , loaderYear } from './store.js';
 import { conn, loads } from './api.js';
 import { TAB_LOADS } from './loadLabels.js';
 import LoadingPanel from './components/LoadingPanel.vue';
@@ -162,6 +162,10 @@ const tabBusyLine = computed(() => {
   const b = tabItems(tab.value).filter((x) => !x.done && clock.value - x.t0 > 800); return b.length ? `Loading ${b[b.length - 1].label}…` : '';
 });
 const signingIn = computed(() => !!auth.role && !config.loaded && !offline.value);
+// The Makara page loader covers the screen while the site opens, while it checks the sign-in, and from "I agree"
+// until the site is ready; under the logo it says what it's loading.
+const pageLoading = computed(() => !offline.value && !gateFail.value && (!auth.checked || (!auth.role && !gateReady.value) || signingIn.value));
+const pageSay = computed(() => (signingIn.value ? loads.list.slice(-3) : []));
 
 // After pressing a form's main button, if fields are still marked missing (red), bring the first one into view.
 // Works for every form that marks missing fields with the "bad" class (LoA, MoM, Partner Database, MKT, BC Book, trackers).
@@ -365,18 +369,18 @@ onMounted(async () => {
     </div>
   </div>
 
-  <!-- still checking who you are, or which sign-in this site uses: a plain card, never the wrong form -->
-  <div v-if="!offline && (!auth.checked || (!auth.role && (!gateReady || gateFail)))" class="overlay" id="gateLoading">
+  <!-- the Makara loading animation: opening the site, checking the sign-in, and signing in -->
+  <makara-page id="pageLoader" :loading="pageLoading" :year="loaderYear" min="1100">
+    <ul v-if="pageSay.length" class="mk-say"><li v-for="it in pageSay" :key="it.id" :class="{ done: it.done }">{{ it.done ? '✓ ' + it.label.charAt(0).toUpperCase() + it.label.slice(1) : `Loading ${it.label}…` }}</li></ul>
+    <span v-else-if="auth.role">Signing you in…</span><span v-else>Opening ERBD Site…</span>
+  </makara-page>
+  <!-- the server couldn't say which sign-in it uses: say so, never guess the form -->
+  <div v-if="gateFail && !offline && !auth.role" class="overlay" id="gateLoading">
     <div class="card gate-loading"><img :src="loginLogo" alt="" class="login-logo" width="72" height="72" @error="loginLogo = '/logo.png'">
-      <h2>ERBD Site</h2>
-      <template v-if="gateFail"><p class="sub" id="gateFail">Can’t reach the server right now. Check your connection and try again.</p>
-        <div class="actions" style="justify-content:center"><button type="button" class="btn" id="gateRetry" @click="askGate">Try again</button></div></template>
-      <p v-else class="sub"><span class="spinner" aria-hidden="true"></span> Loading…</p></div>
+      <h2>ERBD Site</h2><p class="sub" id="gateFail">Can’t reach the server right now. Check your connection and try again.</p>
+      <div class="actions" style="justify-content:center"><button type="button" class="btn" id="gateRetry" @click="askGate">Try again</button></div></div>
   </div>
-  <div v-else-if="signingIn" class="overlay signin-loading" id="signinLoading">
-    <LoadingPanel title="Signing you in" :items="loads.list" :rows="3" />
-  </div>
-  <div v-else-if="auth.checked && !auth.role && !offline" class="overlay">
+  <div v-else-if="auth.checked && !auth.role && !offline && gateReady" class="overlay">
     <form class="card" @submit.prevent="signIn">
       <img :src="loginLogo" alt="" class="login-logo" width="72" height="72" @error="loginLogo = '/logo.png'">
       <h2>ERBD Site</h2>

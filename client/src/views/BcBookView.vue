@@ -99,7 +99,7 @@ const fmtDay = (d) => `${DAY[new Date(`${d}T00:00:00Z`).getUTCDay()]}, ${Number(
         <button type="button" class="btn ghost small" id="bcPrev" @click="month = shift(month, -1)" aria-label="Previous month">‹</button>
         <b id="bcMonth">{{ label(month) }}</b>
         <button type="button" class="btn ghost small" id="bcNext" @click="month = shift(month, 1)" aria-label="Next month">›</button>
-        <button type="button" class="btn ghost small" :disabled="busy" @click="load">{{ busy ? 'Loading…' : 'Refresh' }}</button>
+        <makara-refresh class="mk-pill" id="bcRefresh" busy-label="Loading" :loading="busy" @click="load">Refresh</makara-refresh>
         <a v-if="data?.sheetUrl" :href="data.sheetUrl" target="_blank" rel="noopener" class="btn ghost small">Open the tracker ↗</a>
       </div>
     </div>

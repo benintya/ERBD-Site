@@ -21,7 +21,7 @@ const wait = (ms) => new Promise((z) => setTimeout(z, ms));
   const ctx = await browser.newContext(); const p = await ctx.newPage();
   await p.route('**/api/auth/mode', async (r) => { await wait(2000); r.fulfill({ json: { keys: true } }).catch(() => {}); });
   let sawPw = false, sawLoad = false; await p.goto(BASE + '/', { waitUntil: 'commit' });
-  for (let i = 0; i < 25; i++) { if (await p.$('#sitePassword')) sawPw = true; if (await p.$('#gateLoading')) sawLoad = true; await wait(100); }
+  for (let i = 0; i < 25; i++) { if (await p.$('#sitePassword')) sawPw = true; if (await p.$('#pageLoader[loading]')) sawLoad = true; await wait(100); }
   await p.waitForSelector('#loginKey', { timeout: 5000 }).catch(() => {});
   ok('slow server: "Loading…" first, then the key form, never the password form', sawLoad && !sawPw && !!(await p.$('#loginKey')));
   await ctx.close();
@@ -40,9 +40,9 @@ ok('T&C open after the password, greeting and signed with the nickname', /Hi Ben
 ok('T&C read as first-person commitments ("I understand…", "I will…")', /I understand that ERBD Site is/.test(txt) && /I will keep my key/.test(txt) && !/Only current members of AIESEC in UI who were/.test(txt));
 await page.screenshot({ path: `${OUT}/v151_terms.png` });
 await page.check('#termsStatement'); await page.click('#termsAccept');
-await page.waitForSelector('#signinLoading', { timeout: 3000 }).catch(() => {});
-const sl = await page.textContent('#signinLoading').catch(() => '');
-ok('after agreeing: a "Signing you in" screen that says what it loads', /Signing you in/.test(sl) && /site settings|partner database/.test(sl), sl.slice(0, 120));
+await page.waitForSelector('#pageLoader[loading] .mk-say', { timeout: 3000 }).catch(() => {});
+const sl = await page.textContent('#pageLoader').catch(() => '');
+ok('after agreeing: the Makara loader, saying what it loads', /site settings|partner database/.test(sl), sl.slice(0, 120));
 await page.screenshot({ path: `${OUT}/v151_signing_in.png` });
 await page.unroute('**/api/config');
 await page.waitForSelector('#profileOverlay', { timeout: 15000 }); await page.selectOption('#pfFunc', 'Partnership'); await page.fill('#pfLine', 'benfarrel'); await page.fill('#pfWa', '081234567890'); await page.click('#saveProfile');

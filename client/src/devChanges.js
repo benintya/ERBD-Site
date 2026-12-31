@@ -66,6 +66,7 @@ const RUN = {
   targets: (p) => api('/tracker-targets', { method: 'PUT', body: p }),
   prContact: (p) => api('/press-release/contact', { method: 'PUT', body: p }),
   blogPics: (p) => api('/blog/config', { method: 'PUT', body: p }),
+  loaderYear: (p) => api('/loader-year', { method: 'PUT', body: p }),
   siteLogo: (p) => { const fd = new FormData(); if (p.reset) fd.append('reset', '1'); else fd.append('file', p.blob, p.blob.name || 'logo.png'); return api('/site-logo', { method: 'PUT', body: fd }); },
   theme: async (p) => {
     // upload new images first, then save the occasions pointing at them

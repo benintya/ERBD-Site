@@ -136,8 +136,7 @@ const OPTIONAL = [['visit', 'Partner visit'], ['invite', 'Invitation'], ['greeti
           <button type="button" class="icon-btn" aria-label="Next month" @click="step(1)">›</button>
           <button type="button" class="icon-btn snd-bell" id="sndBell" title="Remind the department: who hasn’t sent the newsletter / survey" aria-label="Reminder message" :disabled="!items.length" @click="remind">
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0" /></svg></button>
-          <button type="button" class="icon-btn snd-refresh" :class="{ spin: busy }" id="sndRefresh" :title="busy ? 'Reading ESSM…' : 'Refresh from ESSM'" :aria-label="busy ? 'Reading ESSM…' : 'Refresh from ESSM'" :aria-busy="busy" :disabled="busy" @click="load(true)">
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6" /></svg></button></div>
+          <makara-refresh icon class="mk-icon snd-refresh" id="sndRefresh" busy-label="Reading ESSM" :title="busy ? 'Reading ESSM…' : 'Refresh from ESSM'" :loading="busy" @click="load(true)">Refresh from ESSM</makara-refresh></div>
       </div>
       <p class="sub snd-sub">This month’s partners in ESSM’s ER and BD “During &amp; Post-Experience” tabs. Fill in each line, then send it to ESSM with the ↑ button.</p>
       <div v-if="err" class="msg err">{{ err }}</div>

@@ -260,6 +260,17 @@ node tools/render-test.js /tmp/check                    # optional: render sampl
 - IG Story: the story's title on top, fields in columns. IG Feed: posts and pages stay in step. Preview rail fades into
   the page. Settings: links, FGL links, passwords and templates laid out in order.
 
+## v1.52.0
+
+- **Makara loading animation** (from the Makara 2026 loading set, `client/src/makara/makara-loading.js`):
+  - **Page loader**: the logo builds, its line runs between the claws, and on finish the disc fills the screen and tears open. It shows while the site opens, while it checks the sign-in, and from "I agree" until the site is ready, with a status line under the logo ("Opening ERBD Site…", then what's loading).
+  - **Tab loaders**: the same animation, small, beside the list of what the tab is loading.
+  - **Refresh buttons**: the round logo button on the trackers (ExRep, MedApp, Collabs), the partner wall and SnD & Finished; the yellow pill on Infoblasting. They animate while loading, then show a tick.
+  - Left out: the sliding pill. The plain "Refresh" text buttons in Settings cards stay as they are.
+  - Colours follow the light/dark theme. Reduced-motion settings are respected.
+- **Loading animation year** (Settings → Site logo, developers): the year under "makara". 2026 keeps the traced lettering; another year is set in Montserrat in the same place. It waits in the panel until Apply. The sign-in screen gets it from the server (and each device remembers it for the first frame). New route: `PUT /api/loader-year` (developer, audited, 4 digits).
+- Tests: tools/e2e-v152.js; e2e-v151 and e2e-v146 updated.
+
 ## v1.51.0
 
 - **Sign-in order**: key (or site password + nickname) first, then the Terms & Conditions.
