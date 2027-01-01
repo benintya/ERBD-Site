@@ -4006,3 +4006,18 @@ makara-refresh.mk-icon.mk-small { font-size: 9.5px; } makara-refresh.mk-icon.mk-
 .no-contacts span svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .no-contacts.small { min-height: 40px; padding: 8px; } .no-contacts.small::before { font-size: 12px; inset: 6px 10px; }
 .sp-tools makara-refresh.mk-icon.mk-small { font-size: 11.43px; }
+
+/* partner card: the PIC (person icon + nickname) next to the NPS */
+.pcard-npsrow .pf-pic { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 13.5px; min-width: 0; }
+.pcard-npsrow .pf-pic span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pcard-npsrow .pf-pic svg { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; color: var(--muted); }
+
+/* speaker contact pop-up: on top of the page, placed under (or above) its button by script */
+.sp-cpop.sp-cpop-fixed { position: fixed; right: auto; z-index: 300; max-width: calc(100vw - 16px); box-sizing: border-box; color: var(--ink); border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent); }
+.sp-cpop.sp-cpop-fixed b { font-size: 13.5px; }
+.sp-cpop.sp-cpop-fixed .hint { color: var(--muted); }
+
+/* Market Research canvas: the Makara loader while the board opens */
+.mr-loading { position: absolute; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: var(--surface-solid); border-radius: inherit; text-align: center; padding: 20px; }
+.mr-loading-mk { position: relative; width: 120px; height: 120px; margin-bottom: 4px; }
+.mr-loading b { font-size: 15px; }

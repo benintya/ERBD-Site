@@ -19,7 +19,7 @@ const us = computed(() => lcs.value.findIndex((x) => x.us));
       <div v-if="names.length" class="cmp-steps"><span v-for="n in names" :key="n" class="cmp-step" :class="{ now: checking.includes(n), ok: doneNames.includes(n) }">{{ short(n) }}</span></div>
       <small v-if="names.length" class="hint">{{ done }} of {{ names.length }} LCs checked</small>
     </div>
-    <div v-else-if="err" class="msg err">{{ err }}</div>
+    <div v-else-if="err" class="msg err nat-err">{{ err }} <button type="button" class="btn small" id="natRetry" @click="load(ym, true)">Try again</button></div>
     <template v-else-if="lcs.length">
       <p class="hint nat-rank" v-if="us >= 0">AIESEC in UI is <b>#{{ us + 1 }}</b> of {{ lcs.length }} LCs this month.</p>
       <Podium class="cmp-pod" :items="lcs.slice(0, 3).map((x) => ({ name: x.short, us: x.us, lines: [{ t: `${x.valid} ${word}`, cls: 'ok-t' }, { t: `${x.total} sent`, cls: '' }] }))" />
@@ -31,6 +31,8 @@ const us = computed(() => lcs.value.findIndex((x) => x.us));
         </div>
       </div>
       <p class="hint nat-key"><span class="nat-sw v" /> {{ word }} · <span class="nat-sw a" /> sent</p>
+      <p v-if="data?.missed?.length" class="hint nat-missed" id="natMissed">Google didn’t answer in time for {{ data.missed.join(', ') }}, so {{ data.missed.length === 1 ? 'it isn’t' : 'they aren’t' }} in this ranking. <button type="button" class="linkish" @click="load(ym, true)">Try again</button></p>
+      <p v-if="data?.stale" class="hint nat-stale" id="natStale">Google was slow, so some LCs show the numbers from {{ new Date(data.stale).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }}. <button type="button" class="linkish" @click="load(ym, true)">Try again</button></p>
     </template>
     <p v-else class="hint">No LC data for this month yet.</p>
   </div>

@@ -91,7 +91,7 @@ await addPartner({ name: 'Old Media Co', category: 'Media partner', logo: true, 
 await page.waitForSelector('#partnerGrid');
 ok('ended partner is greyed out with an "Ended" chip and a Re-raise button', await page.locator('.pcard.ended[data-name="Old Media Co"] .st-ended').count() === 1
   && await page.locator('.pcard[data-name="Old Media Co"] .reraise-inline').count() === 1);
-ok('…shows its outreach (Active/Passive) and stakeholder group', (await page.textContent('.pcard[data-name="Old Media Co"] .pf-reach')) === 'Passive approach'
+ok('…shows its PIC (person icon, no approach) and stakeholder group', (await page.locator('.pcard[data-name="Old Media Co"] .pf-pic svg').count()) === 1 && (await page.textContent('.pcard[data-name="Old Media Co"] .pf-pic')).trim().length > 0 && await page.locator('.pcard[data-name="Old Media Co"] .pf-reach').count() === 0
   && (await page.textContent('.pcard[data-name="Old Media Co"] .sg-chip')).includes('NGO / Communities'));
 ok('card dates read like 31 Dec 2025, no type chip', (await page.textContent('.pcard[data-name="Old Media Co"] .pcard-status')).includes('Ended 31 Dec 2025')
   && await page.locator('.pcard[data-name="Old Media Co"] .chip').count() === 0);
@@ -354,10 +354,10 @@ await page.click('.dept-er .pkg-sets button');
 ok('…and the LoA form uses it', (await page.locator('.pkg-gold .tc-meta').textContent()).includes('3× Story'));
 
 await page.click('nav button[data-tab="partners"]');
-await page.click('#editWall'); await page.fill('#wallYear', '2028'); await page.click('.wall-edit button[type=submit]');
+await page.click('#editWall'); await page.fill('#wallYear', '2030'); await page.click('.wall-edit button[type=submit]');
 ok('wall heading edit waits ("Not applied")', await page.locator('#logoWall .waiting-pill').count() === 1);
 await applyAll();
-ok('developer sets the wall year (2027 partners leave the wall)', (await page.textContent('#logoWall .wall-title')).includes('2028') && (await page.textContent('#logoWall')).includes('No 2028 partners'));
+ok('developer sets the wall year (2027 partners leave the wall)', (await page.textContent('#logoWall .wall-title')).includes('2030') && (await page.textContent('#logoWall')).includes('No 2030 partners'));
 await page.click('#editWall'); await page.fill('#wallYear', String(new Date().getFullYear() + 1)); await page.click('.wall-edit button[type=submit]');
 await applyAll();
 // a developer's partner edit waits too

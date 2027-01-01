@@ -90,8 +90,8 @@ ok('PIC shown with a person icon (no “PIC” word)', !/PIC Nirwana/.test(await
 ok('every speaker has a score pill (– until they answer) and a contact button', await ani.locator('.nps.none').count() === 1 && /–/.test(await ani.locator('.nps').textContent()) && await ani.locator('.sp-cview').count() === 1 && await mut.locator('.nps.fair').count() === 1);
 ok('LinkedIn profiles get the LinkedIn logo', await ani.locator('a.sp-prof.linkedin svg.logo').count() === 1 && (await ani.locator('a.sp-prof').getAttribute('href')).includes('linkedin.com/in/anita'));
 await ani.locator('.sp-cview').click();
-ok('…contact for an ESSM speaker: no copied numbers, LinkedIn link and how to add', /LinkedIn/.test(await ani.locator('.sp-cpop').textContent()) && /Edit/.test(await ani.locator('.sp-cpop').textContent()) && !/WhatsApp ·/.test(await ani.locator('.sp-cpop').textContent()));
-await page.mouse.click(10, 300); ok('…closes when you click elsewhere', await ani.locator('.sp-cpop').count() === 0);
+ok('…contact for an ESSM speaker: no copied numbers, LinkedIn link and how to add', /LinkedIn/.test(await page.locator('.sp-cpop').textContent()) && /Edit/.test(await page.locator('.sp-cpop').textContent()) && !/WhatsApp ·/.test(await page.locator('.sp-cpop').textContent()));
+await page.mouse.click(10, 300); ok('…closes when you click elsewhere', await page.locator('.sp-cpop').count() === 0);
 const fits = await page.$$eval('#spList .sp-row', (rs) => rs.every((r) => { const a = r.querySelector('.sp-acts').getBoundingClientRect(), c = r.closest('#speakersCard').getBoundingClientRect(); return a.right <= c.right - 4; }));
 ok('…the row’s buttons fit inside the card', fits);
 await page.locator('#speakersCard').screenshot({ path: `${OUT}/v144_speakers.png` });

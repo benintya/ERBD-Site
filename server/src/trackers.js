@@ -166,25 +166,41 @@ export async function compareTabs(s, kind) {
   const K = KINDS[kind], cfg = await getSync(s);
   if (!cfg[K.urlKey]) return { ok: false, error: 'The tracker isn’t connected yet.' };
   const e = cmpEntry(kind, cfg[K.urlKey]);
+  // the LC tab names hardly change: kept in storage for a day, so every server copy (not just this one) skips the slow read
   if (!e.names) {
-    const read = await callScript(s, 'readTabs', { sheetUrl: cfg[K.urlKey], prefix: 'AIESEC in ', maxCols: 1 }, 60000);
+    const kept = await s.getSetting(`cmpNames:${kind}`);
+    if (kept?.url === cfg[K.urlKey] && kept.names?.length && Date.now() - Date.parse(kept.at) < 864e5) e.names = kept.names;
+  }
+  if (!e.names) {
+    const read = await callScript(s, 'readTabs', { sheetUrl: cfg[K.urlKey], prefix: 'AIESEC in ', maxCols: 1 }, 40000);
     if (!read.ok) return { ok: false, error: read.error };
     e.names = Object.keys(read.tabs).filter(isLcTab);
+    try { await s.setSetting(`cmpNames:${kind}`, { url: cfg[K.urlKey], names: e.names, at: new Date().toISOString() }, null); } catch { /* next time */ }
   }
   return { ok: true, names: e.names, cached: e.names.every((n) => e.tabs[n]) };
 }
-/** One LC's tab, read and summed up for the month. */
-export async function compareTab(s, kind, tab, ym) {
+/** One LC's tab, read and summed up for the month. Each LC's numbers are also kept in storage (every server copy
+ *  shares them), so a reload answers at once instead of asking Google again: for 20 minutes this month, a day for
+ *  earlier months. When Google is too slow, the last numbers kept are shown with their time. fresh: ask Google now. */
+const LC_KEEP = (ym) => (ym >= new Date(Date.now() + 7 * 36e5).toISOString().slice(0, 7) ? 20 * 6e4 : 864e5);
+export async function compareTab(s, kind, tab, ym, { fresh = false } = {}) {
   const K = KINDS[kind], cfg = await getSync(s);
   if (!cfg[K.urlKey]) return { ok: false, error: 'The tracker isn’t connected yet.' };
   if (!isLcTab(tab)) return { ok: false, error: 'Not an LC tab.' };
   const e = cmpEntry(kind, cfg[K.urlKey]);
-  if (!e.tabs[tab]) {
-    const read = await callScript(s, 'readTab', { sheetUrl: cfg[K.urlKey], tab, maxCols: K.maxCols }, 60000);
-    if (!read.ok) return { ok: false, error: read.error };
+  const key = `cmpLc:${kind}:${ym}:${tab}`;
+  if (!e.tabs[tab] || fresh) {
+    const kept = await s.getSetting(key).catch(() => null);
+    const mine = kept?.url === cfg[K.urlKey] && kept.lc ? kept : null;
+    if (mine && !fresh && Date.now() - Date.parse(mine.at) < LC_KEEP(ym)) return { ok: true, lc: { ...mine.lc, us: tab === cfg[K.tabKey] }, at: mine.at };
+    // 40 s: the server answers (and the page can try again) well before Vercel stops it at 60 s with a 504
+    const read = await callScript(s, 'readTab', { sheetUrl: cfg[K.urlKey], tab, maxCols: K.maxCols }, 40000);
+    if (!read.ok) return mine ? { ok: true, lc: { ...mine.lc, us: tab === cfg[K.tabKey] }, at: mine.at, stale: true } : { ok: false, error: read.error };
     e.tabs[tab] = read.values || [];
   }
-  return { ok: true, lc: lcSummary(kind, tab, e.tabs[tab], ym, cfg) };
+  const lc = lcSummary(kind, tab, e.tabs[tab], ym, cfg); const at = new Date().toISOString();
+  try { await s.setSetting(key, { url: cfg[K.urlKey], lc, at }, null); } catch { /* next time */ }
+  return { ok: true, lc, at };
 }
 export async function compareLcs(s, kind, ym) {
   const K = KINDS[kind], cfg = await getSync(s);

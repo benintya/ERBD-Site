@@ -147,11 +147,14 @@ export const todayJakarta = () => new Date(Date.now() + 7 * 3600e3).toISOString(
 /** 'active' | 'upcoming' | 'ended' | 'unsigned' | 'none' (no contract dates). A contract counts through its end date.
  *  'unsigned': no LoA link and “LoA signed” isn't ticked, so the partner is Inactive until one of them is there
  *  (then Active again, until the partnership ends). */
+// By month (v1.55.0): a contract is on for the whole of its start month through the whole of its end month, so it ends
+// once the current month is past the end month, and starts on the 1st of its start month.
 export function contractStatus(p, today = todayJakarta()) {
-  if (p?.contractEnd && p.contractEnd < today) return 'ended';
+  const now = String(today).slice(0, 7);
+  if (p?.contractEnd && p.contractEnd.slice(0, 7) < now) return 'ended';
   if (!loaSigned(p)) return 'unsigned';
   if (!p?.contractStart && !p?.contractEnd) return p?.essmInactive ? 'ended' : 'none'; // dates unknown: ESSM's Active/Inactive
-  if (p.contractStart && p.contractStart > today) return 'upcoming';
+  if (p.contractStart && p.contractStart.slice(0, 7) > now) return 'upcoming';
   return 'active';
 }
 export const loaSigned = (p) => !!(p?.contractLink || p?.contractSigned);

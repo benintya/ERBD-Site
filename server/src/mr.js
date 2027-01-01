@@ -35,7 +35,7 @@ export function registerMr(app, { store, auth, wrap, BadRequest, upload, callScr
   // "Contract ended" fills in by itself when the linked partner's contract has ended
   function autoEnded(entry, pd) {
     const p = entry.pardatId && pd.get(entry.pardatId);
-    if (!p || !p.contractEnd || p.contractEnd >= todayJakarta() || !['partnered', 'securing'].includes(entry.status)) return null;
+    if (!p || !p.contractEnd || p.contractEnd.slice(0, 7) >= todayJakarta().slice(0, 7) || !['partnered', 'securing'].includes(entry.status)) return null;
     return { kind: 'status', status: 'ended', by: 'Partner Database', dept: '', at: now(), note: `Contract ended ${p.contractEnd}` };
   }
   const view = (e, pd) => {

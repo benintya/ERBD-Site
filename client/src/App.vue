@@ -23,7 +23,7 @@ import { startDraftBackup } from './draftsBackup.js';
 import { TERMS_VERSION, TERMS_SECTIONS, termsStatement } from '@shared/terms.js';
 import { navTo , loaderYear } from './store.js';
 import { conn, loads, checkConnection } from './api.js';
-import { notices, loadNotices, dismissNotice, visibleNotices } from './notices.js';
+import { notices, loadNotices, dismissNotice, visibleNotices, flashes, dropFlash } from './notices.js';
 import { TAB_LOADS } from './loadLabels.js';
 import LoadingPanel from './components/LoadingPanel.vue';
 const reloadPage = () => window.location.reload();
@@ -338,6 +338,10 @@ onMounted(async () => {
     <div v-if="conn.broken" class="toast bad" id="brokeBanner" role="alert"><b class="t-title">Part of this page didn’t load</b><span>Please refresh the page.</span>
       <div class="t-acts"><button type="button" class="btn small" @click="reloadPage">Refresh</button></div></div>
     <template v-if="auth.role">
+      <div v-for="f in flashes.list" :key="'f' + f.id" class="toast notice flash" role="status">
+        <button type="button" class="t-x" aria-label="Hide" title="Hide" @click="dropFlash(f.id)">×</button>
+        <b class="t-title">{{ f.title }}</b><span v-if="f.text">{{ f.text }}</span>
+      </div>
       <div v-for="n in shownNotices" :key="n.id" class="toast notice" :data-id="n.id">
         <button type="button" class="t-x" aria-label="Hide this notification" title="Hide" @click="dismissNotice(n.id)">×</button>
         <span>{{ n.text }}</span><span class="t-from">From <b>{{ n.by }}</b> · until {{ new Date(n.until).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }}</span>

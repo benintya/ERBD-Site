@@ -274,12 +274,18 @@ node tools/render-test.js /tmp/check                    # optional: render sampl
 - **Loader year**: another year is now set in Lato Bold in exactly the box of the logo's 2026 (before: Montserrat ExtraBold, stretched wider).
 - **Developer settings tabs**: an icon on each tab.
 - **Speaker rows**: details on the left (name, role, company, expertise: long text wraps onto the next line, never cut); PIC, event and date stacked on the right, fading at the edge; contact, profile and edit buttons under the details; NPS and Survey under the meta. In a narrow card, the meta goes under the details. Toolbar: search, filter, bell, refresh and "+ Add new" share one 40px height.
-- **Links pasted into ESSM come back to the site.** Pitch deck / proposal, MoM and LoA links (and BD's invoice) that someone pastes straight into ESSM are copied to the partner on the site.
-  - When it happens: when you press Refresh in the Partner Database, in the daily 08:00 job, and on every ESSM run.
-  - When a link is copied: the site has no link there, or still has the one it last wrote to ESSM. A link changed on the site since then wins and goes to ESSM as usual.
-  - Logged in the activity log ("Links typed into ESSM copied to the site").
-  - A partner without a link on the site no longer blanks ESSM's link cell.
-  - Contacts are still never read from ESSM.
+- **Links: the site and ESSM hold exactly the same links.** Pitch deck / proposal, MoM and LoA links (and BD's invoice), for every partner row the site wrote or matched in ESSM.
+  - Pasted, revised or removed in ESSM: the site takes it on the next Refresh in the Partner Database (or the daily 08:00 job). Each partner updated shows a pop-up "<partner> is updated" with what changed. A cell counts as removed when it's empty, or when it still says "Here"/"Link" but its link was removed.
+  - Added, revised or removed on the site: ESSM gets it right after saving (and on Refresh).
+  - Changed on both sides since the last sync: the site's wins. A cell with other text and no link (e.g. "pending") is left alone.
+  - An LoA link removed in ESSM also unticks "LoA signed", so the partner turns Inactive.
+  - Logged in the activity log ("Updated from ESSM: …"). Contacts are still never read from ESSM.
+- **Active / Inactive goes by month.** A partner is Active from its start month through its end month (with a signed LoA), and Inactive from the month after. This is the same on the site and in ESSM's 1.1 tabs.
+- **SnD (1.2 During & Post-Experience): past the end month → Finish.** Rows set to Active or Break whose END month has passed are set to Finish in ESSM's STATUS column, by the daily job and the Partner Database's Refresh. Blank statuses stay blank.
+- **Partner cards**: the approach (Passive / Active) is gone; a person icon and the PIC sit next to the score.
+- **Speaker contact pop-up** stays on screen (it was cut off at the left edge, and could stretch when it opened upward).
+- **Market Research canvas**: the Makara loader shows while a partner's canvas opens.
+- **National leaderboard (MedApp, ExRep)**: Google's whole answer now counts towards the time limit, so the server always answers before Vercel's 60 s cut-off (no 504 page). Each LC's numbers are kept for 20 minutes (a day for earlier months) for every server copy, so a reload is instant. When Google is slow, the last numbers are shown with their time. An error has a Try again button.
 - Tests: tools/e2e-v155.js; e2e-v141/143/145/153/154 updated.
 
 ## v1.54.0

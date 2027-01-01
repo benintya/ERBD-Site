@@ -84,8 +84,8 @@ export async function callScript(s, action, payload = {}, timeoutMs = 25000) {
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), timeoutMs);
     const r = await fetch(cfg.scriptUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, redirect: 'follow', signal: ctl.signal,
       body: JSON.stringify({ secret: cfg.secret, action, ...payload }) });
+    const text = await r.text(); // the timeout covers the whole answer, not only its first bytes
     clearTimeout(t);
-    const text = await r.text();
     try { return JSON.parse(text); } catch {
       return { ok: false, error: r.ok ? 'The script didn’t answer with JSON. Is it deployed as a web app with access for “Anyone”?' : `Google answered HTTP ${r.status}` };
     }

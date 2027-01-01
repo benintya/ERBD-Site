@@ -33,9 +33,21 @@ const fmtDay = (iso) => (iso ? new Date(`${iso}T00:00:00`).toLocaleDateString('e
 async function refresh() { await Promise.all([loadSpeakers(true), loadScores(true)]); }
 
 /* contacts (only the ones kept on the site) */
-const openContact = ref('');
+// The pop-up sits on top of the page (not inside the list, which scrolls and would cut it off), under the button, kept
+// inside the screen; scrolling or resizing closes it.
+const openContact = ref(''); const popAt = ref({});
 const closePop = (e) => { if (openContact.value && !e.target.closest?.('.sp-contact')) openContact.value = ''; };
-onMounted(() => document.addEventListener('pointerdown', closePop)); onBeforeUnmount(() => document.removeEventListener('pointerdown', closePop));
+const shut = () => { openContact.value = ''; };
+function toggleContact(x, e) {
+  if (openContact.value === x.id) { openContact.value = ''; return; }
+  const r = e.currentTarget.getBoundingClientRect(); const w = Math.min(250, window.innerWidth - 16);
+  const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+  const below = window.innerHeight - r.bottom > 200;
+  popAt.value = below ? { left: `${left}px`, top: `${r.bottom + 6}px`, width: `${w}px` } : { left: `${left}px`, top: 'auto', bottom: `${window.innerHeight - r.top + 6}px`, width: `${w}px` };
+  openContact.value = x.id;
+}
+onMounted(() => { document.addEventListener('pointerdown', closePop); window.addEventListener('scroll', shut, true); window.addEventListener('resize', shut); });
+onBeforeUnmount(() => { document.removeEventListener('pointerdown', closePop); window.removeEventListener('scroll', shut, true); window.removeEventListener('resize', shut); });
 
 /* add a speaker */
 const blank = () => ({ name: '', event: '', date: '', institution: '', role: '', expertise: '', profile: '', whatsapp: '', email: '', pic: user.value.name || '', momUrl: '', loaUrl: '' });
@@ -121,9 +133,9 @@ function survey(x) { const d = draft('speaker', { name: x.name.split(' ')[0], ev
             <span v-if="x.event" class="sp-evt">{{ x.event }}</span><span v-if="x.date" class="sp-date">{{ fmtDay(x.date) }}</span></div>
           <div class="sp-acts sp-acts-l">
             <span class="sp-contact">
-              <button type="button" class="icon-btn sp-cbtn sp-cview" :class="{ off: auth.contacts && !hasContact(x) }" :aria-expanded="openContact === x.id" title="Contact" aria-label="Contact" @click="openContact = openContact === x.id ? '' : x.id">
+              <button type="button" class="icon-btn sp-cbtn sp-cview" :class="{ off: auth.contacts && !hasContact(x) }" :aria-expanded="openContact === x.id" title="Contact" aria-label="Contact" @click="toggleContact(x, $event)">
                 <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="11" r="2.2" /><path d="M5.8 16c.6-1.6 1.8-2.4 3.2-2.4s2.6.8 3.2 2.4M14.5 10h4M14.5 13.5h3" /></svg></button>
-              <span v-if="openContact === x.id" class="sp-cpop" @pointerdown.stop>
+              <Teleport to="body"><span v-if="openContact === x.id" class="sp-cpop sp-cpop-fixed" :style="popAt" @pointerdown.stop>
                 <b>{{ x.name }}</b>
                 <NoContacts v-if="!auth.contacts" small />
                 <template v-else>
@@ -132,7 +144,7 @@ function survey(x) { const d = draft('speaker', { name: x.name.split(' ')[0], ev
                 <a v-if="profileUrl(x)" :href="profileUrl(x)" target="_blank" rel="noopener">{{ profileKind(x) === 'linkedin' ? 'LinkedIn' : profileKind(x) === 'instagram' ? 'Instagram' : 'Profile' }}</a>
                 <span v-if="!hasContact(x)" class="hint">No WhatsApp or e-mail on the site yet (ESSM’s are never copied here). Add them with ✎ Edit.</span>
                 </template>
-              </span>
+              </span></Teleport>
             </span>
             <a v-if="profileUrl(x)" class="icon-btn sp-cbtn sp-prof" :class="profileKind(x)" :href="profileUrl(x)" target="_blank" rel="noopener" :title="profileKind(x) === 'linkedin' ? 'LinkedIn' : profileKind(x) === 'instagram' ? 'Instagram' : 'Profile'" :aria-label="profileKind(x)">
               <svg v-if="profileKind(x) === 'linkedin'" viewBox="0 0 24 24" width="16" height="16" class="logo" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="4" fill="#0a66c2" /><path fill="#fff" d="M6.2 9.6h2.6V18H6.2zM7.5 5.6a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3M10.4 9.6h2.5v1.2h.04c.35-.66 1.2-1.36 2.47-1.36 2.64 0 3.13 1.74 3.13 4V18h-2.6v-4c0-.95-.02-2.17-1.32-2.17-1.33 0-1.53 1.03-1.53 2.1V18h-2.6z" /></svg>

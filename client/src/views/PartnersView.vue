@@ -7,6 +7,7 @@ import MkRefresh from '../components/MkRefresh.vue';
 import FilterMenu from '../components/FilterMenu.vue';
 import { ref, computed, watch, onBeforeUnmount } from 'vue';
 import { api } from '../api.js';
+import { flash } from '../notices.js';
 import { partners, loadPartners, isDeveloper, sessionTick, config, user, useLocal, pardatPrefill, auth } from '../store.js';
 import { CONTACT_ROLES, CATEGORIES, EXCLUSIVE_SUGGESTIONS, LOGO_VARIANTS, STAKEHOLDER_GROUPS, OUTREACH, MR_SCORES, PROFILE_LINKS, BD_STEPS, isInactive, PROJECT_SUPPORT_BD, supportStyle, supportOptions, groupTab, mrTotal, emptyProfile, emptyContact, emptyPartner, contractStatus, todayJakarta, checkPeriod, cleanPartner } from '@shared/partners.js';
 import { bestMatch } from '@shared/match.js';
@@ -26,7 +27,7 @@ import { post, loadScores, loadConfig } from '../partners/postexp.js';
 const props = defineProps({ active: Boolean });
 // survey scores (partners and speakers): read once when the page opens
 const wallRefreshing = ref(false);
-async function refreshWall() { wallRefreshing.value = true; try { await Promise.all([refresh(), loadScores(true)]); } catch {} finally { wallRefreshing.value = false; } }
+async function refreshWall() { wallRefreshing.value = true; try { await Promise.all([refreshWithEssm(), loadScores(true)]); } catch {} finally { wallRefreshing.value = false; } }
 const mainEl = ref(null); const mainScrolled = ref(false); const mainMore = ref(true);
 const moreBelow = (el) => !!el && el.scrollTop + el.clientHeight < el.scrollHeight - 6;
 function onMainScroll() { const el = mainEl.value; mainScrolled.value = el.scrollTop > 160; mainMore.value = moreBelow(el); }
@@ -101,8 +102,20 @@ const fmt = (s) => (s ? new Date(s).toLocaleString('id-ID', { dateStyle: 'medium
 async function refresh() {
   try {
     if (showRemoved.value) removed.value = (await api('/partners?deleted=1')).filter((p) => p.deletedAt);
-    else await loadPartners(true); // also picks up links typed into ESSM
+    else await loadPartners();
   } catch (e) { msg.value = { ok: false, text: e.message }; }
+}
+// The Refresh button: first make the links the same as ESSM's (both ways) and finish SnD partners past their end month,
+// then load. Each partner updated from ESSM gets a pop-up.
+async function refreshWithEssm() {
+  if (!showRemoved.value) {
+    try {
+      const r = await api('/partners/essm-sync', { method: 'POST' });
+      for (const u of r.updated || []) flash(`${u.name} is updated`, `From ESSM: ${u.said.join(', ')}.`);
+      if (r.finished) flash('SnD updated', `${r.finished} partner${r.finished === 1 ? '' : 's'} past their end month set to Finish in ESSM.`);
+    } catch { /* the list still loads */ }
+  }
+  await refresh();
 }
 const onChanged = () => refresh();
 window.addEventListener('erbd:partners-changed', onChanged);
@@ -668,7 +681,7 @@ const cardLogo = (p) => pendingSave(p)?.payload.logos?.color?.url || (isPending(
           </div>
         </div>
             </FilterMenu>
-            <MkRefresh id="refreshPartners" size="medium" title="Load changes made by others" :run="refresh" />
+            <MkRefresh id="refreshPartners" size="medium" title="Load changes made by others and from ESSM" :run="refreshWithEssm" />
           </div>
         </div>
         <label v-if="isDeveloper" class="check" style="margin-top:10px"><input type="checkbox" v-model="showRemoved"> Show removed partners</label>
@@ -689,9 +702,9 @@ const cardLogo = (p) => pendingSave(p)?.payload.logos?.color?.url || (isPending(
               <span v-if="p.stakeholderGroup" class="sg-chip" :class="`sg-${p.stakeholderGroup}`" :title="groupLabel(p.stakeholderGroup)">{{ groupLabel(p.stakeholderGroup) }}</span>
               <div v-if="statusChip(p)" class="pcard-status" :class="`st-${statusChip(p).st}`" :title="`Contract: ${statusChip(p).full}`">
                 <CatIcon :name="statusChip(p).st" /><span>{{ statusChip(p).text }}</span></div>
-              <div v-if="p.id || p.outreach" class="pcard-npsrow">
+              <div v-if="p.id || p.picAiesec" class="pcard-npsrow">
                 <NpsBadge v-if="p.id" :data="post.scores?.partners?.[p.id] || null" class="pcard-nps" @click.stop />
-                <span v-if="p.outreach" class="pf-reach">{{ p.outreach === 'active' ? 'Active approach' : 'Passive approach' }}</span>
+                <span v-if="p.picAiesec" class="pf-pic" :title="`PIC from AIESEC: ${p.picAiesec}`"><svg viewBox="0 0 24 24" width="15" height="15" aria-label="PIC"><circle cx="12" cy="8" r="3.5" /><path d="M5 20c1-4 4-6 7-6s6 2 7 6" /></svg><span>{{ p.picAiesec }}</span></span>
               </div>
               <dl class="pcard-facts">
                 <template v-if="p.noLogoObligation"><dt>Logo</dt><dd class="pf-off">No logo placement</dd></template>

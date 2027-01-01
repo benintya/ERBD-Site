@@ -95,7 +95,10 @@ ok("…a row: name & role, event & institution, date & PIC, contact, score", /AS
 await row.locator('.nps').hover(); await page.waitForTimeout(150);
 ok('…pointing at the score shows the two reasons', await page.locator('body > .nps-pop').isVisible() && /Briefing agak mendadak/.test(await page.textContent('body > .nps-pop')) && /Kirim TOR lebih awal/.test(await page.textContent('body > .nps-pop')));
 await page.locator('#speakersCard').screenshot({ path: `${OUT}/v142_speakers.png` });
-await row.locator('.sp-cview').click(); ok('…contacts kept on the site open from the contact icon', /WhatsApp · 0812999/.test(await row.locator('.sp-cpop').textContent())); await row.locator('.sp-cview').click();
+await row.locator('.sp-cview').click(); ok('…contacts kept on the site open from the contact icon', /WhatsApp · 0812999/.test(await page.locator('.sp-cpop').textContent()));
+{ const bx = await page.locator('.sp-cpop').boundingBox(); const vw = page.viewportSize(); const btn = await row.locator('.sp-cview').boundingBox();
+  const hit = await page.evaluate(() => { const el = document.querySelector('.sp-cpop'); const r = el.getBoundingClientRect(); const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return el.contains(top); });
+  ok('…the contact pop-up is whole on screen, under its button, on top of everything', bx && bx.x >= 0 && bx.x + bx.width <= vw.width && bx.y >= 0 && bx.y + bx.height <= vw.height && Math.abs(bx.x - btn.x) < 20 && hit, JSON.stringify({ bx, btn })); } await row.locator('.sp-cview').click();
 
 /* partner scores */
 ok('Our partners: the overall partner score in the heading', /9\.3|9\.2/.test(await page.textContent('#partnerOverall')) && !/answers/.test(await page.textContent('#partnerOverall')));

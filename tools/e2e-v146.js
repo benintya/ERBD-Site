@@ -21,7 +21,7 @@ const term = (() => { const y = Number(today.slice(0, 4)), m = Number(today.slic
 const partnersMock = [
   { id: 'p1', name: 'Puan Bisa', stakeholderGroup: '', contractStart: `${term.from}`, contractEnd: today, contacts: [{ role: 'coordinator', name: 'Zahara', gender: 'f', phone: '081234567890', email: 'z@puanbisa.id' }], logos: {}, updatedAt: '2026-12-01' },
   { id: 'p2', name: 'Indonesia Model ASEAN Meeting', contacts: [], logos: {}, updatedAt: '2026-12-01' },
-  { id: 'p3', name: 'Girl Up UI', outreach: 'active', createdAt: '2026-12-20T00:00:00Z', contractStart: '', contractEnd: '', contacts: [{ role: 'representative', name: 'Dina', gender: 'x', phone: '0811111111' }], logos: {}, updatedAt: '2026-12-01' },
+  { id: 'p3', name: 'Girl Up UI', outreach: 'active', picAiesec: 'Tata', createdAt: '2026-12-20T00:00:00Z', contractStart: '', contractEnd: '', contacts: [{ role: 'representative', name: 'Dina', gender: 'x', phone: '0811111111' }], logos: {}, updatedAt: '2026-12-01' },
 ];
 const scoresMock = (ask = true) => ({ ok: true, partners: { p1: { score: 10, n: 1, items: [{ name: 'Zahara', role: 'Head of Public Relations', at: '3/12/2026 13:49:15', rec: 10, sat: 10, why: 'Respon cepat dan sangat fleksibel', more: 'Kami merasa terbantu akan publikasi', survey: 'er' }] } },
   speakers: { sp1: { score: 7, n: 1, items: [{ name: 'Mutiara', role: 'Engineer', rec: 7, why: 'Briefing agak mendadak', more: 'Kirim TOR lebih awal' }] } },
@@ -85,8 +85,8 @@ ok('…the score sits right by Edit wall', gap >= 0 && gap <= 20, String(gap));
 
 /* partner card: score and approach on one line, grey pill */
 const gu = page.locator('.pcard[data-name="Girl Up UI"]');
-const row = await gu.evaluate((c) => { const n = c.querySelector('.pcard-nps'), r = c.querySelector('.pf-reach'); const a = n.getBoundingClientRect(), b = r.getBoundingClientRect(); return { same: Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < 6, right: b.left > a.right, text: r.textContent.trim() }; });
-ok('partner card: “Active approach” right next to the score', row.same && row.right && row.text === 'Active approach', JSON.stringify(row));
+const row = await gu.evaluate((c) => { const n = c.querySelector('.pcard-nps'), r = c.querySelector('.pf-pic'); const a = n.getBoundingClientRect(), b = r.getBoundingClientRect(); return { same: Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < 6, right: b.left > a.right, text: r.textContent.trim() }; });
+ok('partner card: the PIC right next to the score', row.same && row.right && row.text.length > 0 && !/approach/i.test(row.text), JSON.stringify(row));
 const pb = page.locator('.pcard[data-name="Puan Bisa"] .pcard-nps');
 const grey = await pb.evaluate((e) => { const c = getComputedStyle(e).backgroundColor.match(/\d+(\.\d+)?/g).map(Number); return Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]); });
 ok('…the score pill is grey (even a 10)', grey <= 12 && /10/.test(await pb.textContent()), String(grey));

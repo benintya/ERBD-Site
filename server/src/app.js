@@ -8,7 +8,7 @@ import { stripNul } from './storage/db.js';
 import { createAuth, canSeeContacts } from './auth.js';
 import { registerMr } from './mr.js';
 import { bestMatch, normalizeName } from '../../shared/match.js';
-import { getPostexp, cleanPostexp, quarterOf, newsletterQuarter, listSpeakers, addSpeaker, updateSpeaker, cleanSpeaker, surveyScores, sndMonth, saveSnd, dropCache as dropPostexpCache, SND_TYPES } from './postexp.js';
+import { getPostexp, cleanPostexp, quarterOf, newsletterQuarter, listSpeakers, addSpeaker, updateSpeaker, cleanSpeaker, surveyScores, sndMonth, saveSnd, finishXp, dropCache as dropPostexpCache, SND_TYPES } from './postexp.js';
 import { findMember, newKey, keyHash, membersState, saveMembers, publicMember, cleanMember, memberProblems, parseMemberLines, newId, membersWithFunc, EMAIL_RE as MEMBER_EMAIL_RE } from './members.js';
 import { cleanPartner, partnerFromLoaForm, LOGO_VARIANTS, checkPeriod, todayJakarta } from '../../shared/partners.js';
 import { DEFAULT_PACKAGES, cleanPackages, withDefaultMirrors } from '../../shared/packages.js';
@@ -25,7 +25,7 @@ import { SCRIPT_VERSION } from './appsScript.js';
 import { numberRequestLink, recentLetters, latestLetters, LETTER_SHEETS, recentMoms, MOM_TABS } from './fgl.js';
 const LETTER_TRACKER_URL = 'https://docs.google.com/spreadsheets/d/1chTe8RoCWAJIXOsP1BfkOXFRX-ejQbJnI_OvTB2uCEE/edit?usp=sharing';
 import { addSynergyRequests, addDesignRequest } from './synergy.js';
-import { runEssm, confirmEssm, forgetEssm, relinkEssm, pullEssmLinks } from './essm.js';
+import { runEssm, confirmEssm, forgetEssm, relinkEssm, syncEssmLinks } from './essm.js';
 import { previewImport, freshPreview, runImport } from './essmImport.js';
 import { saveLoaToDrive } from './driveSave.js';
 import { KINDS as TRACKERS, getMonth as trackerMonth, submit as trackerSubmit, leaderboard, prRequests, addPrRequest, compareLcs, compareTabs, compareTab } from './trackers.js';
@@ -107,8 +107,10 @@ app.get('/api/cron/daily', wrap(async (req, res) => {
   const backup = await syncNow(s);
   try { await pushDraftsToSheet(s); } catch { /* next run */ }
   try { await pushRatingsToSheet(s); } catch { /* next run */ }
-  const essm = (await essmSettings(s)).mode === 'auto' ? await runEssm(s, { write: true }) : null;
-  if (!essm) { try { await pullEssmLinks(s); } catch { /* tomorrow */ } } // links typed into ESSM come back even when ESSM isn't filled automatically
+  const mode = (await essmSettings(s)).mode;
+  const essm = mode === 'auto' ? await runEssm(s, { write: true }) : null;
+  if (!essm) { try { await syncEssmLinks(s, { push: mode !== 'off' }); } catch { /* tomorrow */ } } // links stay the same on both sides even when ESSM isn't filled automatically
+  try { await finishXp(s); } catch { /* tomorrow */ } // SnD: partners past their end month → Finish
   let reminders = null; try { reminders = await runReminders(s, { site: siteOf(req) }); } catch { /* tomorrow */ }
   let post = null; try { post = await runPostReminders(s, { site: siteOf(req) }); } catch { /* tomorrow */ }
   res.json({ ok: true, reminders, post, backup: backup?.ok ?? null, essm: essm ? { ok: essm.ok, locked: !!essm.locked, written: essm.written?.length || 0 } : 'off' });
@@ -125,7 +127,7 @@ app.use('/api', auth.requireVisitor); // everything below needs the site passwor
 
 // After any change to partners (or an LoA, which can add one), back the database up to the Google Sheet.
 app.use('/api', (req, res, next) => {
-  if (req.method === 'GET' || !/^\/(partners|loa)(\/|$)/.test(req.path)) return next();
+  if (req.method === 'GET' || !/^\/(partners|loa)(\/|$)/.test(req.path) || req.path === '/partners/essm-sync') return next();
   const send = res.send.bind(res); let done = false;
   res.send = (body) => {
     if (!done && res.statusCode < 400) {
@@ -1028,7 +1030,6 @@ app.get('/api/partners', wrap(async (req, res) => {
   const includeDeleted = req.query.deleted === '1' && req.session.role === 'developer';
   const s = await store();
   // Refresh in the Partner Database: first copy links someone typed into ESSM (pitch deck, MoM, LoA) to the site
-  if (req.query.essm === '1') { try { await Promise.race([pullEssmLinks(s), new Promise((z) => setTimeout(z, 20000))]); } catch { /* the list still loads */ } }
   const counts = (await s.getSetting('essmReraise')) || {};
   const list = await s.listPartners({ q: String(req.query.q || ''), includeDeleted });
   // times re-raised: ESSM's rows for the partner, or the site's own re-raises, whichever says more
@@ -1054,6 +1055,18 @@ app.post('/api/partners', wrap(async (req, res) => {
   // PIC from AIESEC is whoever added the partner (their nickname); only developers can set it to someone else
   if (req.session.role !== 'developer' || !partner.picAiesec) partner.picAiesec = who.name === 'Unknown' ? partner.picAiesec : who.name;
   res.status(201).json(forViewer(req, await (await store()).createPartner(partner, who)));
+}));
+// Partner Database's Refresh: links the same on the site and in ESSM (both ways), and SnD partners past their end month
+// set to Finish. { updated: [{ id, name, said }], finished }. Stops waiting after 20 s (the list loads anyway).
+app.post('/api/partners/essm-sync', wrap(async (req, res) => {
+  const s = await store(); const mode = (await essmSettings(s)).mode;
+  const work = (async () => {
+    const links = await syncEssmLinks(s, { push: mode !== 'off' }).catch(() => ({ updated: [] }));
+    const finished = await finishXp(s).catch(() => []);
+    return { updated: links.updated || [], finished: finished.length };
+  })();
+  const out = await Promise.race([work, new Promise((z) => setTimeout(() => z({ updated: [], finished: 0, slow: true }), 20000))]);
+  res.json(out);
 }));
 app.put('/api/partners/:id', wrap(async (req, res) => {
   const { partner, error } = cleanPartner(req.body?.partner);
@@ -1399,7 +1412,9 @@ async function essmSettings(s) { return { mode: 'prepare', ...((await s.getSetti
 let essmRunning = null;
 let essmAgain = false;
 async function autoEssm(s) { // after partner changes, in automatic mode (one run at a time; a change during a run runs once more)
-  if ((await essmSettings(s)).mode !== 'auto') return;
+  const mode = (await essmSettings(s)).mode;
+  if (mode === 'prepare') { try { await syncEssmLinks(s, { push: true }); } catch { /* next change or Refresh */ } return; } // new rows wait for a developer; link changes go right away
+  if (mode !== 'auto') return;
   if (essmRunning) { essmAgain = true; return essmRunning; }
   essmRunning = (async () => {
     do { essmAgain = false; await runEssm(s, { write: true }); } while (essmAgain);
@@ -1579,7 +1594,7 @@ app.get('/api/trackers/:kind/compare/tabs', wrap(async (req, res) => {
 app.get('/api/trackers/:kind/compare/lc', wrap(async (req, res) => {
   if (!TRACKERS[req.params.kind]) return res.status(404).json({ error: 'Unknown tracker' });
   const ym = /^\d{4}-\d{2}$/.test(String(req.query.month || '')) ? req.query.month : todayJakarta().slice(0, 7);
-  res.json(await compareTab(await store(), req.params.kind, String(req.query.tab || ''), ym));
+  res.json(await compareTab(await store(), req.params.kind, String(req.query.tab || ''), ym, { fresh: req.query.fresh === '1' }));
 }));
 app.get('/api/trackers/:kind/compare', wrap(async (req, res) => {
   const kind = req.params.kind;

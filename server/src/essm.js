@@ -61,11 +61,11 @@ export function essmRow(p, start, { reraise = false } = {}) {
   [p.mrValues, p.mrVision, p.mrFocus, p.mrProgram].forEach((x, i) => set(29 + i, x ?? ''));
   set(35, !!p.marketResearchDate); // AI Research done
   set(36, !!(p.proposalLink || p.contractLink)); // AJ Approaching
-  set(38, p.proposalLink ? 'Here' : null); // AL (no link on the site: leave ESSM's cell, someone may have pasted one)
+  set(38, p.proposalLink ? 'Here' : ''); // AL ('' is only written when the site had a link there: removed on the site)
   set(39, !!p.momLink); // AM Sales meeting
-  set(42, p.momLink ? 'Here' : null); // AP
+  set(42, p.momLink ? 'Here' : ''); // AP
   set(43, loaSigned(p) || null); // AQ Contract signed: ticked when the site has an LoA link or “LoA signed”; never unticked from here
-  set(46, p.contractLink ? 'Here' : null); // AT
+  set(46, p.contractLink ? 'Here' : ''); // AT
   set(47, mon3(start)); set(48, mon3(p.contractEnd)); // AU, AV
   const links = {};
   if (p.proposalLink) links[38 - FIRST_COL] = p.proposalLink;
@@ -80,7 +80,7 @@ export function bdRow(p, start, { reraise = false } = {}) {
   const v = new Array(BD_WIDTH).fill(null);
   const set = (col, val) => { v[col - FIRST_COL] = val; };
   const links = {};
-  const link = (col, url) => { set(col, url ? 'Link' : null); if (url) links[col - FIRST_COL] = url; }; // no link: leave ESSM's cell
+  const link = (col, url) => { set(col, url ? 'Link' : ''); if (url) links[col - FIRST_COL] = url; }; // '' only goes out when the site had a link there
   set(3, p.name); set(4, essmGroupLabel(p.stakeholderGroup));
   set(5, (p.projectSupport || []).filter((x) => PROJECT_SUPPORT_BD.includes(x)).join(', ')); // E: prospected (dropdown)
   set(14, contact.name || ''); set(15, contact.email || '-'); set(16, contact.phone ? `'${contact.phone}` : ''); // N–P
@@ -194,54 +194,105 @@ function planUpdate(p, start, entry, sec, base) {
   return { ...base, state: 'update', row: at.row, note, cells: ch.cells, links: ch.links, count: ch.count };
 }
 
-/** Read both ESSM tabs (ER and BD), then (if `write`) write the rows the plan says, and remember them on each partner.
- *  only: keys to handle (default: all). Returns { ok, locked, items, written, error }. */
-/* ---------- links typed into ESSM come back to the site ----------
-   Pitch deck / proposal, MoM, LoA (and BD's invoice) links someone pastes straight into ESSM are copied to the partner
-   on the site, when the site has none or still has the one it last wrote there (so a link changed on the site since
-   then wins and goes to ESSM as usual). Only links: contacts are never read from ESSM. */
+/* ---------- links: the site and ESSM hold the same links ----------
+   Pitch deck / proposal, MoM, LoA (and BD's invoice) links are kept the same on both sides, for every partner row the
+   site already wrote or matched. Each link cell is compared with what both sides held at the last sync:
+   - only ESSM changed it (pasted, revised or removed there): the site takes ESSM's (a removed link is removed here);
+   - only the site changed it: ESSM gets the site's (a link removed here is cleared there);
+   - both changed it: the site's wins.
+   A cell counts as removed in ESSM only when it's empty, so a cell whose link the sheet can't show isn't taken as removed.
+   An LoA link removed in ESSM also unticks "LoA signed", so the partner turns Inactive. Contacts are never read from ESSM. */
 const LINK_FIELDS = { er: { 38: 'proposalLink', 42: 'momLink', 46: 'contractLink' }, bd: { 44: 'proposalLink', 48: 'momLink', 55: 'contractLink', 56: 'invoiceLink' } };
+export const LINK_LABELS = { proposalLink: 'pitch deck', momLink: 'MoM', contractLink: 'LoA', invoiceLink: 'invoice' };
+const URL_RE = /^https?:\/\/\S+$/;
 const linksOf = (read) => { const out = {}; for (const [k, u] of Object.entries(read?.links || {})) { const [r, c] = k.split(',').map(Number); (out[r] ||= {})[c] = u; } return out; };
-async function pullLinks(s, partners, tab, read) {
-  const links = linksOf(read); const pulled = [];
+/** What ESSM's cell holds: the link, '' (empty cell, or "Here"/"Link" whose link was removed), or undefined (other text
+ *  without a link: leave it). The word without a link counts as removed only when this read shows links at all
+ *  (seeLinks), so an older Google script that can't read links never empties the site's links. */
+function essmLink(read, links, row, col, seeLinks) {
+  const u = String(links[row]?.[col] || '').trim(); if (URL_RE.test(u)) return u;
+  const text = String(read.values?.[row - 1]?.[col - 1] ?? '').trim();
+  if (!text || text === '-') return '';
+  if (URL_RE.test(text)) return text;
+  if (seeLinks && /^(here|link)$/i.test(text)) return '';
+  return undefined;
+}
+async function syncLinks(s, partners, tab, read, { push = false, sheetUrl = '', tabName = '' } = {}) {
+  const links = linksOf(read); const updated = []; const writes = []; const seeLinks = !!read?.links && typeof read.links === 'object'; // scripts that read links answer with a links object (maybe empty)
+  const word = tab === 'bd' ? 'Link' : 'Here';
   for (const p of partners) {
     const entries = Object.entries(p.essm?.entries || {}).filter(([, e]) => (e.tab || 'er') === tab && e.row);
     if (!entries.length) continue;
-    const changes = {}; const essm = { ...p.essm, entries: { ...p.essm.entries } };
+    const changes = {}; const said = []; const essm = { ...p.essm, entries: { ...p.essm.entries } }; let snap = false;
+    const mine = [];
     for (const [start, e] of entries) {
       const rowName = String(read.values?.[e.row - 1]?.[COL.name - 1] || '').trim();
       const names = [e.name, e.as, p.name, ...(p.aliases || [])].filter(Boolean);
       if (!rowName || !(names.some((n) => normalizeName(n) === normalizeName(rowName)) || bestMatch(rowName, names.map((name) => ({ name }))).verdict === 'same')) continue; // the row moved: the next run finds it
+      const hasBase = !!e.values;
       for (const [col, field] of Object.entries(LINK_FIELDS[tab])) {
-        const u = String(links[e.row]?.[col] || '').trim(); if (!/^https?:\/\/\S+$/.test(u)) continue;
-        const i = Number(col) - FIRST_COL; const site = p[field] || ''; const last = e.links?.[i] || '';
-        if (u === site || (site && site !== last)) continue;
-        changes[field] = u;
-        const ne = essm.entries[start] = { ...essm.entries[start], links: { ...(essm.entries[start].links || {}), [i]: u } };
-        if (ne.values) { ne.values = [...ne.values]; ne.values[i] = tab === 'bd' ? 'Link' : 'Here'; }
+        const E = essmLink(read, links, e.row, Number(col), seeLinks); if (E === undefined) continue;
+        const i = Number(col) - FIRST_COL; const S = (changes[field] ?? p[field]) || ''; const L = (hasBase ? e.links?.[i] : undefined) || '';
+        const remember = (u) => { // both sides now hold u
+          const ne = essm.entries[start] = { ...essm.entries[start] };
+          ne.links = { ...(ne.links || {}) }; if (u) ne.links[i] = u; else delete ne.links[i];
+          if (ne.values) { ne.values = [...ne.values]; ne.values[i] = u ? word : ''; }
+          snap = true;
+        };
+        if (E === S) { if (hasBase && L !== E) remember(E); continue; }
+        const essmChanged = hasBase ? E !== L : !!E && !S; // no record of the last sync: only fill an empty site field
+        const siteChanged = hasBase ? S !== L : false;
+        if (essmChanged && !siteChanged) {
+          changes[field] = E; remember(E);
+          said.push(`${LINK_LABELS[field]} link ${!E ? 'removed' : !S ? 'added' : 'changed'}`);
+          if (field === 'contractLink' && !E && p.contractSigned) changes.contractSigned = false;
+        } else if (siteChanged && push) {
+          mine.push({ row: e.row, col: Number(col), value: S ? word : '', link: S, start, i });
+        }
       }
     }
-    if (!Object.keys(changes).length) continue;
-    const saved = await s.updatePartner(p.id, { ...p, ...changes }, null, { name: 'ESSM', role: 'system' });
-    if (!saved) continue;
-    await s.setEssm(p.id, essm);
-    Object.assign(p, saved, { essm });
-    pulled.push({ id: p.id, name: p.name, fields: Object.keys(changes) });
+    if (Object.keys(changes).length) {
+      const saved = await s.updatePartner(p.id, { ...p, ...changes }, null, { name: 'ESSM', role: 'system' });
+      if (!saved) continue;
+      Object.assign(p, saved);
+      updated.push({ id: p.id, name: p.name, said });
+    }
+    for (const w of mine) writes.push({ ...w, p, essm });
+    if (snap && !mine.length) { await s.setEssm(p.id, essm); p.essm = essm; }
+    else if (snap || mine.length) p._essm = essm;
   }
-  return pulled;
+  // the site's own changes, cell by cell (only link cells; the rest goes with the next ESSM run)
+  if (writes.length && sheetUrl) {
+    const out = await callScript(s, 'writeRows', { sheetUrl, tab: tabName, writes: writes.map((w) => ({ row: w.row, col: w.col, values: [w.value], links: w.link ? { 0: w.link } : {} })) }, 30000);
+    if (out.ok) for (const w of writes) {
+      if (!out.done.includes(w.row)) continue;
+      const ne = w.essm.entries[w.start] = { ...w.essm.entries[w.start] };
+      ne.links = { ...(ne.links || {}) }; if (w.link) ne.links[w.i] = w.link; else delete ne.links[w.i];
+      if (ne.values) { ne.values = [...ne.values]; ne.values[w.i] = w.value; }
+    }
+  }
+  for (const p of partners) if (p._essm) { await s.setEssm(p.id, p._essm); p.essm = p._essm; delete p._essm; }
+  return { updated, pushed: writes.length };
 }
-/** Read ESSM's ER and BD tabs just for the links (Partner Database's Refresh, the daily job). */
-export async function pullEssmLinks(s) {
-  const cfg = await getSync(s); if (!cfg.essmUrl) return { ok: false, pulled: [] };
-  const partners = await s.listPartners(); const pulled = [];
+/** Bring links typed, changed or removed in ESSM to the site, and (push) send the site's link changes to ESSM.
+ *  Partner Database's Refresh, the daily job, and after a partner is saved. */
+export async function syncEssmLinks(s, { push = false, actor = { name: 'ESSM', role: 'system' } } = {}) {
+  const cfg = await getSync(s); if (!cfg.essmUrl) return { ok: false, updated: [] };
+  const partners = await s.listPartners(); const updated = []; let pushed = 0;
   for (const [tab, L] of Object.entries(TABS)) {
     if (!partners.some((p) => Object.values(p.essm?.entries || {}).some((e) => (e.tab || 'er') === tab && e.row))) continue;
     const read = await callScript(s, 'readTab', { sheetUrl: cfg.essmUrl, tab: cfg[L.cfgTab], maxCols: L.maxCols, linkCols: L.linkCols });
-    if (read.ok) pulled.push(...await pullLinks(s, partners, tab, read));
+    if (!read.ok) continue;
+    const r = await syncLinks(s, partners, tab, read, { push, sheetUrl: cfg.essmUrl, tabName: cfg[L.cfgTab] });
+    updated.push(...r.updated); pushed += r.pushed;
   }
-  if (pulled.length) await s.audit({ name: 'ESSM', role: 'system' }, 'essm.links', 'partner', null, `Links typed into ESSM copied to the site: ${pulled.map((x) => `${x.name} (${x.fields.join(', ')})`).join('; ')}`);
-  return { ok: true, pulled };
+  if (updated.length) await s.audit(actor, 'essm.links', 'partner', null, `Updated from ESSM: ${updated.map((x) => `${x.name} (${x.said.join(', ')})`).join('; ')}`);
+  return { ok: true, updated, pushed };
 }
+export const pullEssmLinks = (s) => syncEssmLinks(s);
+
+/** Read both ESSM tabs (ER and BD), then (if `write`) write the rows the plan says, and remember them on each partner.
+ *  only: keys to handle (default: all). Returns { ok, locked, items, written, error }. */
 export async function runEssm(s, { write = false, only = null, today = todayJakarta() } = {}) {
   const cfg = await getSync(s);
   let partners = await s.listPartners();
@@ -254,7 +305,7 @@ export async function runEssm(s, { write = false, only = null, today = todayJaka
     if (!read.ok && /No tab named/.test(read.error || '')) { items.push(...planEssm(partners, null, today, tab)); continue; }
     if (!read.ok) { errors.push(read.error); notSetUp ||= !!read.notSetUp; continue; }
     anyRead = true;
-    try { await pullLinks(s, partners, tab, read); } catch { /* links again next time */ }
+    try { await syncLinks(s, partners, tab, read); } catch { /* links again next time */ } // ESSM's link changes first; the site's go with this run
     const sections = parseEssm(read.values);
     seen.push(...sheetRows(read.values, sections, tab));
     const plan = planEssm(partners, sections, today, tab);

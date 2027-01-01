@@ -341,6 +341,25 @@ export async function saveSnd(s, b) {
   return { ok: true };
 }
 
+/** SnD & finished partners: a partner whose end month (END column) has passed is set to "Finish" in the STATUS column
+ *  (Active / Break / Finish) of ESSM's ER and BD 1.2 tabs. Blank statuses are left blank (that column is for continued
+ *  partners). Daily job and Partner Database's Refresh. Returns [{ tab, row, name }]. */
+export async function finishXp(s, today = todayJakarta()) {
+  const now = today.slice(0, 7); const done = [];
+  for (const tab of ['er', 'bd']) {
+    const r = await readEssmTab(s, tab === 'er' ? 'erXpTab' : 'bdXpTab', {}, true);
+    if (!r.ok) continue;
+    const c = xpCols(r.read.values, tab); if (c.status < 0 || c.end < 0) continue;
+    const rows = Object.keys(parseEssm(r.read.values)).flatMap((m) => parseXp(r.read.values, tab, m))
+      .filter((it) => /^(active|break)$/i.test(it.status) && it.endMonth && it.endMonth < now);
+    if (!rows.length) continue;
+    const out = await callScript(s, 'writeRows', { sheetUrl: r.url, tab: r.tab, writes: rows.map((it) => ({ row: it.row, col: c.status + 1, values: ['Finish'] })) }, 30000);
+    if (out.ok) done.push(...rows.filter((it) => out.done.includes(it.row)).map((it) => ({ tab, row: it.row, name: it.name })));
+  }
+  if (done.length) dropCache();
+  return done;
+}
+
 /** Change a speaker: their ESSM row (checked to still hold their name) and their record here. Empty contacts are left
  *  as they are in ESSM (contacts aren't read from ESSM, so a blank box means "not typed here", not "erase"). */
 export async function updateSpeaker(s, id, f, oldName, by) {

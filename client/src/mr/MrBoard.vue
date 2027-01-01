@@ -5,7 +5,7 @@ import MkRefresh from '../components/MkRefresh.vue';
 // Right: the board. One person edits at a time; everyone else sees the changes within a few seconds.
 import { nextTick, computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { api } from '../api.js';
-import { user, partners, loadPartners, navTo, pardatPrefill, isDeveloper } from '../store.js';
+import { user, partners, loadPartners, navTo, pardatPrefill, isDeveloper, loaderYear } from '../store.js';
 import { MR_STATUSES, REJECT_REASONS, statusOf, reasonLabel, isStale, cleanContact, LOCK_IDLE_MS } from '@shared/mr.js';
 import { bestMatch } from '@shared/match.js';
 import { DEPT_COLORS } from '@shared/support.js';
@@ -299,6 +299,11 @@ const flows = computed(() => {
         </div>
       </header>
       <div class="mr-body">
+      <!-- opening: the Makara loader over the whole card until the board arrives -->
+      <div v-if="!data && !err" class="mr-loading" id="mrLoading" role="status" aria-live="polite">
+        <div class="mr-loading-mk" aria-hidden="true"><makara-page contained clear instant :loading="true" :year="loaderYear" /></div>
+        <b>Opening the market research canvas…</b><small class="hint">The board, its status and timeline</small>
+      </div>
       <!-- open: at the panel's top-right corner; folded: at the board's top-left -->
       <button type="button" class="mr-sidebtn" :class="{ on: panelOpen }" id="mrPanelToggle" :title="panelOpen ? 'Hide the side panel' : 'Show the side panel'" :aria-label="panelOpen ? 'Hide the side panel' : 'Show the side panel'" :aria-pressed="panelOpen" @click="panelOpen = !panelOpen">
           <svg viewBox="0 0 24 24" width="20" height="20"><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><path d="M9.5 4.5v15" /></svg></button>
